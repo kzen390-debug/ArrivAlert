@@ -1,0 +1,109 @@
+<resources>
+    <string name="app_name">ArrivAlarm</string>
+
+    <!-- Navigation -->
+    <string name="nav_map">Map</string>
+    <string name="nav_saved">Saved</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Map & Search -->
+    <string name="search_destination_hint">Search address, station, or place…</string>
+    <string name="clear_search">Clear search</string>
+    <string name="recenter_location">Center on my location</string>
+    <string name="pin_on_map_hint">Tap or long-press anywhere on the map to set your wake-up zone</string>
+    <string name="resolving_location">Resolving address…</string>
+    <string name="dropped_pin">Dropped Pin</string>
+
+    <!-- API Key Setup -->
+    <string name="api_key_missing_title">Google Maps API Key Required</string>
+    <string name="api_key_missing_body">Add MAPS_API_KEY (with Maps SDK for Android and Places API (New) enabled) in the AI Studio Secrets panel so live map tiles and place search can load.</string>
+
+    <!-- Permissions -->
+    <string name="permission_location_title">Location Access Needed</string>
+    <string name="permission_location_body">ArrivAlarm needs precise GPS access to measure your real-time distance to your destination.</string>
+    <string name="permission_notifications_title">Alarm Notifications Needed</string>
+    <string name="permission_notifications_body">Allow notifications so the live trip tracker and wake-up alarm can alert you while traveling.</string>
+    <string name="permission_fullscreen_title">Full-Screen Wake-Up Recommended</string>
+    <string name="permission_fullscreen_body">Grant full-screen alarm access in Settings so ArrivAlarm can wake your screen over the lock screen.</string>
+    <string name="grant_permission">Grant Access</string>
+    <string name="open_settings">Open Settings</string>
+
+    <!-- Alarm Config & Active Trip -->
+    <string name="alert_radius_label">Wake-up Radius</string>
+    <string name="arm_alarm">Arm Proximity Alarm</string>
+    <string name="save_stop">Save Stop</string>
+    <string name="saved_stop">Saved</string>
+    <string name="disarm_alarm">Cancel Alarm</string>
+    <string name="armed_status_badge">TRACKING LIVE</string>
+    <string name="snoozed_status_badge">SNOOZED</string>
+    <string name="distance_away_format">%1$s away</string>
+    <string name="radius_meters_format">%1$d m</string>
+    <string name="radius_km_format">%1$.1f km</string>
+    <string name="gps_accuracy_format">GPS ±%1$d m</string>
+    <string name="gps_waiting">Acquiring GPS lock…</string>
+    <string name="save_destination_dialog_title">Save Destination</string>
+    <string name="destination_label_hint">Label (e.g. Central Station, Home)</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Saved & History -->
+    <string name="tab_saved_stops">Saved Stops</string>
+    <string name="tab_arrival_log">Arrival Log</string>
+    <string name="empty_saved_title">No Saved Stops Yet</string>
+    <string name="empty_saved_body">Search for a destination or drop a pin on the map, then tap Save Stop for one-tap commute alarms.</string>
+    <string name="empty_history_title">No Trips Logged Yet</string>
+    <string name="empty_history_body">Your armed trips and arrival alarms will appear here once you travel with ArrivAlarm.</string>
+    <string name="load_on_map">Load</string>
+    <string name="arm_now">Arm</string>
+    <string name="clear_history">Clear Log</string>
+    <string name="pin_stop">Pin stop</string>
+    <string name="unpin_stop">Unpin stop</string>
+    <string name="delete_stop">Delete stop</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Alarm Preferences</string>
+    <string name="settings_default_radius">Default Alert Radius</string>
+    <string name="settings_ringtone">Alarm Ringtone</string>
+    <string name="settings_ringtone_default">System Default Alarm</string>
+    <string name="settings_vibration">Escalating Vibration</string>
+    <string name="settings_vibration_desc">Pulse device vibration alongside alarm sound</string>
+    <string name="settings_volume_ramp">Gradual Volume Ramp-Up</string>
+    <string name="settings_volume_ramp_desc">Gently fade alarm volume in over 10 seconds</string>
+    <string name="settings_headphone_aware">Headphone-Aware Volume</string>
+    <string name="settings_headphone_aware_desc">Cap initial alarm gain when wired or Bluetooth headphones are connected</string>
+    <string name="settings_accuracy_buffer">GPS Accuracy Buffer</string>
+    <string name="settings_accuracy_buffer_desc">Account for minor indoor/tunnel GPS drift near your stop</string>
+    <string name="settings_snooze_duration">Snooze Duration</string>
+    <string name="settings_theme">Appearance</string>
+    <string name="settings_permissions_header">System Permissions</string>
+    <string name="perm_status_granted">Granted</string>
+    <string name="perm_status_missing">Action Needed</string>
+
+    <!-- Notification & Wake-up Alarm Screen -->
+    <string name="notif_tracking_channel_name">Active Trip Tracking</string>
+    <string name="notif_tracking_channel_desc">Shows live distance to your destination while an alarm is armed</string>
+    <string name="notif_alarm_channel_name">Destination Wake-Up Alarm</string>
+    <string name="notif_alarm_channel_desc">High-priority alarm when you enter your destination radius</string>
+    <string name="notif_tracking_title">Heading to %1$s</string>
+    <string name="notif_tracking_waiting">Acquiring GPS signal • %1$s radius</string>
+    <string name="notif_tracking_distance">%1$s remaining • %2$s radius</string>
+    <string name="notif_snoozed_title">Snoozed for %1$s</string>
+    <string name="notif_snoozed_body">Alarm will re-trigger soon if you are still in range</string>
+    <string name="alarm_waking_label">DESTINATION REACHED</string>
+    <string name="alarm_arrived_distance">Within %1$s of target</string>
+    <string name="alarm_dismiss">Dismiss Alarm</string>
+    <string name="alarm_snooze_format">Snooze (%1$d min)</string>
+    <string name="eta_label_format">ETA %1$s</string>
+    <string name="eta_stationary">Stationary</string>
+    <string name="snooze_countdown_format">Re-arms in %1$s</string>
+    <string name="settings_system_tones">System Tones</string>
+    <string name="settings_audio_file">Audio File</string>
+    <string name="settings_reset_default">Default</string>
+    <string name="settings_vibration_pattern">Vibration Pattern</string>
+    <string name="settings_test_preview">Test Alarm Preview</string>
+    <string name="settings_stop_preview">Stop Preview</string>
+    <string name="settings_battery_efficient">Battery-Efficient GPS</string>
+    <string name="settings_battery_efficient_desc">Far (&gt;5 km): 60s • Mid: 20s • Approach (≤1.5 km): 4s</string>
+    <string name="settings_map_provider">Map Engine</string>
+    <string name="settings_map_provider_desc">OpenStreetMap works free without a Google Cloud Billing account</string>
+</resources>
