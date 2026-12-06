@@ -201,7 +201,7 @@ class MainViewModel(
                 defaultRadiusMeters = target.radiusMeters
             )
             _selectedTarget.value = target.copy(name = label, savedDestinationId = id)
-            _snackbarMessage.tryEmit("Saved "$label" to your stops")
+            _snackbarMessage.tryEmit("Saved \"$label\" to your stops")
         }
     }
 
@@ -257,7 +257,7 @@ class MainViewModel(
         viewModelScope.launch {
             container.scheduleRepository.saveSchedule(entity)
             val label = entity.label.ifBlank { entity.destinationName }
-            _snackbarMessage.tryEmit("Scheduled "$label"")
+            _snackbarMessage.tryEmit("Scheduled \"$label\"")
         }
     }
 
