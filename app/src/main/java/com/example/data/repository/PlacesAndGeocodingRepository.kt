@@ -36,10 +36,10 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 object CoordinateQueryParser {
-    private val COORD_REGEX = Regex("^\s*(-?\d+(?:\.\d+)?)\s*[,\s]+\s*(-?\d+(?:\.\d+)?)\s*$")
+    private val COORD_REGEX = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*[,\s]+\s*(-?\d+(?:\.\d+)?)\s*$""")
 
     fun parse(query: String): LatLng? {
-        val match = COORD_REGEX.matchEntire(query) ?: return null
+    private val COORD_REGEX = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*[,\s]+\s*(-?\d+(?:\.\d+)?)\s*$""")
         val lat = match.groupValues[1].toDoubleOrNull() ?: return null
         val lng = match.groupValues[2].toDoubleOrNull() ?: return null
         if (lat !in -90.0..90.0 || lng !in -180.0..180.0) return null
