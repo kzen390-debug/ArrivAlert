@@ -187,7 +187,7 @@ fun MapRadarScreen(
     }
     val coroutineScope = rememberCoroutineScope()
     var hasCenteredOnce by remember { mutableStateOf(false) }
-    val googleCameraGate = remember { MapCameraRequestGate<MapCameraFocusRequest>() }
+    val googleCameraGate = remember(preferences.mapProvider) { MapCameraRequestGate<MapCameraFocusRequest>() }
     var isGoogleMapLoaded by remember(preferences.mapProvider) { mutableStateOf(false) }
 
     var osmMapOrientation by remember { mutableFloatStateOf(0f) }
@@ -206,17 +206,13 @@ fun MapRadarScreen(
 
     fun requestCameraFocus(latLng: LatLng, zoom: Float) {
         if (preferences.mapProvider != MapProvider.GOOGLE_MAPS) return
-        val ready = googleCameraGate.submit(MapCameraFocusRequest(latLng, zoom))
+        val ready = googleCameraGate.request(MapCameraFocusRequest(latLng, zoom))
         if (ready != null) {
             applyCameraRequest(ready)
         }
     }
 
-    LaunchedEffect(preferences.mapProvider) {
-        if (preferences.mapProvider != MapProvider.GOOGLE_MAPS) {
-            googleCameraGate.reset()
-        }
-    }
+
 
     LaunchedEffect(userLocation, preferences.mapProvider) {
         if (preferences.mapProvider == MapProvider.GOOGLE_MAPS &&
@@ -272,7 +268,7 @@ fun MapRadarScreen(
                     onMapLoaded = {
                         if (!isGoogleMapLoaded) {
                             isGoogleMapLoaded = true
-                            val pending = googleCameraGate.markLoaded()
+                            val pending = googleCameraGate.onMapLoaded()
                             if (pending != null) {
                                 applyCameraRequest(pending)
                             }
