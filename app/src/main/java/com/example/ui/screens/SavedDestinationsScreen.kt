@@ -19,13 +19,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -71,11 +74,13 @@ fun SavedDestinationsScreen(
     onArmStop: (SavedDestinationEntity) -> Unit,
     onScheduleStop: (SavedDestinationEntity) -> Unit,
     onTogglePin: (SavedDestinationEntity) -> Unit,
+    onRenameStop: (Long, String) -> Unit,
     onDeleteStop: (Long) -> Unit,
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var renamingStop by remember { mutableStateOf<SavedDestinationEntity?>(null) }
     val tabs = listOf(
         stringResource(R.string.tab_saved_stops),
         stringResource(R.string.tab_arrival_log)
@@ -160,6 +165,7 @@ fun SavedDestinationsScreen(
                                     onArmStop = { onArmStop(stop) },
                                     onScheduleStop = { onScheduleStop(stop) },
                                     onTogglePin = { onTogglePin(stop) },
+                                    onRename = { renamingStop = stop },
                                     onDelete = { onDeleteStop(stop.id) }
                                 )
                             }
@@ -187,6 +193,39 @@ fun SavedDestinationsScreen(
             }
         }
     }
+
+    renamingStop?.let { stop ->
+        var editedName by remember(stop.id) { mutableStateOf(stop.name) }
+        AlertDialog(
+            onDismissRequest = { renamingStop = null },
+            title = { Text("Rename Saved Stop") },
+            text = {
+                OutlinedTextField(
+                    value = editedName,
+                    onValueChange = { editedName = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.destination_label_hint)) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = editedName.isNotBlank(),
+                    onClick = {
+                        onRenameStop(stop.id, editedName)
+                        renamingStop = null
+                    }
+                ) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingStop = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -196,6 +235,7 @@ private fun SavedStopCard(
     onArmStop: () -> Unit,
     onScheduleStop: () -> Unit,
     onTogglePin: () -> Unit,
+    onRename: () -> Unit,
     onDelete: () -> Unit
 ) {
     GlassCard(
@@ -241,6 +281,16 @@ private fun SavedStopCard(
             }
 
             Row {
+                IconButton(
+                    onClick = onRename,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = "Rename stop",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(
                     onClick = onTogglePin,
                     modifier = Modifier.minimumInteractiveComponentSize()

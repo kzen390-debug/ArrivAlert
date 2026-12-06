@@ -383,7 +383,13 @@ fun ArrivAlarmApp(
                         onMapPinSelected = viewModel::onMapPinSelected,
                         onRadiusChange = viewModel::updateTargetRadius,
                         onClearTarget = viewModel::clearSelectedTarget,
-                        onSaveStop = viewModel::saveCurrentTarget,
+                        onSaveStop = { label -> viewModel.saveCurrentTarget(label) },
+                        onSaveAndScheduleStop = { label ->
+                            viewModel.saveCurrentTarget(label) { saved ->
+                                preselectedStopForSchedule = saved
+                                navigateToTab(SchedulesRoute)
+                            }
+                        },
                         onArmAlarm = {
                             if (!hasLocationPermission) {
                                 requestLocationAction()
@@ -451,6 +457,7 @@ fun ArrivAlarmApp(
                             navigateToTab(SchedulesRoute)
                         },
                         onTogglePin = viewModel::togglePinDestination,
+                        onRenameStop = viewModel::renameDestination,
                         onDeleteStop = viewModel::deleteDestination,
                         onClearHistory = viewModel::clearTripHistory
                     )

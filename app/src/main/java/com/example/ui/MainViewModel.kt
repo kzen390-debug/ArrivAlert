@@ -276,19 +276,36 @@ class MainViewModel(
         _activeRoute.value = null
     }
 
-    fun saveCurrentTarget(customName: String) {
+    fun saveCurrentTarget(
+        customName: String,
+        onSaved: ((SavedDestinationEntity) -> Unit)? = null
+    ) {
         val target = _selectedTarget.value ?: return
         val label = customName.trim().ifBlank { target.name }
         viewModelScope.launch {
-            val id = container.destinationRepository.saveDestination(
+            val savedEntity = container.destinationRepository.saveDestination(
                 name = label,
                 address = target.address,
                 latitude = target.latitude,
                 longitude = target.longitude,
-                defaultRadiusMeters = target.radiusMeters
+                defaultRadiusMeters = target.radiusMeters,
+                existingId = target.savedDestinationId
             )
-            _selectedTarget.value = target.copy(name = label, savedDestinationId = id)
+            _selectedTarget.value = target.copy(name = label, savedDestinationId = savedEntity.id)
             _snackbarMessage.tryEmit("Saved \"$label\" to your stops")
+            onSaved?.invoke(savedEntity)
+        }
+    }
+
+    fun renameDestination(id: Long, newName: String) {
+        val cleaned = newName.trim()
+        if (cleaned.isBlank()) return
+        viewModelScope.launch {
+            container.destinationRepository.renameDestination(id, cleaned)
+            if (_selectedTarget.value?.savedDestinationId == id) {
+                _selectedTarget.value = _selectedTarget.value?.copy(name = cleaned)
+            }
+            _snackbarMessage.tryEmit("Renamed stop to \"$cleaned\"")
         }
     }
 

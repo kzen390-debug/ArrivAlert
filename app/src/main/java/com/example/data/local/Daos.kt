@@ -24,6 +24,9 @@ interface SavedDestinationDao {
     @Query("UPDATE saved_destinations SET isPinned = :isPinned WHERE id = :id")
     suspend fun updatePinned(id: Long, isPinned: Boolean)
 
+    @Query("UPDATE saved_destinations SET name = :name, lastUsedAtMillis = :timestampMillis WHERE id = :id")
+    suspend fun updateName(id: Long, name: String, timestampMillis: Long = System.currentTimeMillis())
+
     @Query("UPDATE saved_destinations SET lastUsedAtMillis = :timestampMillis, defaultRadiusMeters = :radiusMeters WHERE id = :id")
     suspend fun touchLastUsed(id: Long, timestampMillis: Long, radiusMeters: Int)
 }

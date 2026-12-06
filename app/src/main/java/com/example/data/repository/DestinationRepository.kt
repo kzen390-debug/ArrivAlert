@@ -21,18 +21,28 @@ class DestinationRepository(
         latitude: Double,
         longitude: Double,
         defaultRadiusMeters: Int,
-        isPinned: Boolean = false
-    ): Long {
-        return savedDestinationDao.insert(
-            SavedDestinationEntity(
-                name = name.trim(),
-                address = address.trim(),
-                latitude = latitude,
-                longitude = longitude,
-                defaultRadiusMeters = defaultRadiusMeters,
-                isPinned = isPinned
-            )
+        isPinned: Boolean = false,
+        existingId: Long? = null
+    ): SavedDestinationEntity {
+        val entity = SavedDestinationEntity(
+            id = existingId ?: 0L,
+            name = name.trim(),
+            address = address.trim(),
+            latitude = latitude,
+            longitude = longitude,
+            defaultRadiusMeters = defaultRadiusMeters,
+            isPinned = isPinned,
+            lastUsedAtMillis = System.currentTimeMillis()
         )
+        val id = savedDestinationDao.insert(entity)
+        return entity.copy(id = if (existingId != null && existingId > 0L) existingId else id)
+    }
+
+    suspend fun renameDestination(id: Long, newName: String) {
+        val cleaned = newName.trim()
+        if (cleaned.isNotBlank()) {
+            savedDestinationDao.updateName(id, cleaned)
+        }
     }
 
     suspend fun deleteDestination(id: Long) {

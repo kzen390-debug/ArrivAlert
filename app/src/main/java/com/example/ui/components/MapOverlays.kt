@@ -1,7 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.ui.graphics.Color
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -37,6 +35,7 @@ import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
@@ -44,6 +43,7 @@ import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -368,10 +368,12 @@ fun DestinationSetupCard(
     onRadiusChange: (Int) -> Unit,
     onClearTarget: () -> Unit,
     onSaveStop: (String) -> Unit,
+    onSaveAndScheduleStop: (String) -> Unit,
     onArmAlarm: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showSaveDialog by remember { mutableStateOf(false) }
+    var scheduleAfterSave by remember { mutableStateOf(false) }
     val presetRadii = listOf(300, 500, 1000, 2000)
 
     Surface(
@@ -485,15 +487,41 @@ fun DestinationSetupCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            Button(
+                onClick = onArmAlarm,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("arm_alarm_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.NotificationsActive,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.arm_alarm),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 OutlinedButton(
-                    onClick = { showSaveDialog = true },
-                    shape = RoundedCornerShape(16.dp),
+                    onClick = {
+                        scheduleAfterSave = false
+                        showSaveDialog = true
+                    },
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
-                        .height(54.dp)
+                        .weight(1f)
+                        .height(46.dp)
                         .testTag("save_stop_button")
                 ) {
                     Icon(
@@ -503,33 +531,41 @@ fun DestinationSetupCard(
                             Icons.Filled.BookmarkAdd
                         },
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = stringResource(
-                            if (target.savedDestinationId != null) R.string.saved_stop else R.string.save_stop
-                        )
+                        text = if (target.savedDestinationId != null) "Rename Stop" else "Save & Name",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Button(
-                    onClick = onArmAlarm,
-                    shape = RoundedCornerShape(16.dp),
+                FilledTonalButton(
+                    onClick = {
+                        if (target.savedDestinationId != null) {
+                            onSaveAndScheduleStop(target.name)
+                        } else {
+                            scheduleAfterSave = true
+                            showSaveDialog = true
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(54.dp)
-                        .testTag("arm_alarm_button")
+                        .height(46.dp)
+                        .testTag("schedule_from_map_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.NotificationsActive,
+                        imageVector = Icons.Filled.Schedule,
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = stringResource(R.string.arm_alarm),
-                        style = MaterialTheme.typography.labelLarge
+                        text = "Schedule",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -538,11 +574,16 @@ fun DestinationSetupCard(
 
     if (showSaveDialog) {
         SaveDestinationDialog(
-            initialName = target.name,
+            initialName = if (target.name == "Dropped Pin") "" else target.name,
+            isScheduleFlow = scheduleAfterSave,
             onDismiss = { showSaveDialog = false },
-            onConfirm = { label ->
+            onSaveOnly = { label ->
                 showSaveDialog = false
                 onSaveStop(label)
+            },
+            onSaveAndSchedule = { label ->
+                showSaveDialog = false
+                onSaveAndScheduleStop(label)
             }
         )
     }
@@ -846,30 +887,78 @@ fun ActiveTripHudCard(
 @Composable
 private fun SaveDestinationDialog(
     initialName: String,
+    isScheduleFlow: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onSaveOnly: (String) -> Unit,
+    onSaveAndSchedule: (String) -> Unit
 ) {
-    var label by remember { mutableStateOf(initialName) }
+    var label by remember(initialName) { mutableStateOf(initialName) }
+    val quickNames = listOf("Home", "School", "Work", "Terminal")
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.save_destination_dialog_title)) },
-        text = {
-            OutlinedTextField(
-                value = label,
-                onValueChange = { label = it },
-                singleLine = true,
-                label = { Text(text = stringResource(R.string.destination_label_hint)) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("save_destination_label_input")
+        title = {
+            Text(
+                text = if (isScheduleFlow) "Name & Schedule Stop" else stringResource(R.string.save_destination_dialog_title)
             )
         },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    singleLine = true,
+                    label = { Text(text = stringResource(R.string.destination_label_hint)) },
+                    trailingIcon = {
+                        if (label.isNotEmpty()) {
+                            IconButton(onClick = { label = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear name")
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("save_destination_label_input")
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    quickNames.forEach { preset ->
+                        FilterChip(
+                            selected = label.equals(preset, ignoreCase = true),
+                            onClick = { label = preset },
+                            label = {
+                                Text(
+                                    text = preset,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        },
         confirmButton = {
-            Button(
-                onClick = { onConfirm(label) },
-                modifier = Modifier.testTag("confirm_save_stop_button")
-            ) {
-                Text(text = stringResource(R.string.save))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!isScheduleFlow) {
+                    OutlinedButton(
+                        onClick = { onSaveAndSchedule(label) },
+                        modifier = Modifier.testTag("confirm_save_and_schedule_button")
+                    ) {
+                        Text(text = "Save & Schedule")
+                    }
+                }
+                Button(
+                    onClick = {
+                        if (isScheduleFlow) onSaveAndSchedule(label) else onSaveOnly(label)
+                    },
+                    modifier = Modifier.testTag("confirm_save_stop_button")
+                ) {
+                    Text(text = if (isScheduleFlow) "Continue" else stringResource(R.string.save))
+                }
             }
         },
         dismissButton = {

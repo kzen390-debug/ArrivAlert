@@ -132,6 +132,7 @@ fun MapRadarScreen(
     onRadiusChange: (Int) -> Unit,
     onClearTarget: () -> Unit,
     onSaveStop: (String) -> Unit,
+    onSaveAndScheduleStop: (String) -> Unit,
     onArmAlarm: () -> Unit,
     onDisarmAlarm: () -> Unit,
     onSnoozeAlarm: () -> Unit,
@@ -511,6 +512,7 @@ fun MapRadarScreen(
                         onRadiusChange = onRadiusChange,
                         onClearTarget = onClearTarget,
                         onSaveStop = onSaveStop,
+                        onSaveAndScheduleStop = onSaveAndScheduleStop,
                         onArmAlarm = onArmAlarm
                     )
                 }
