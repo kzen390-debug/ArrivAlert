@@ -14,8 +14,8 @@ android {
     applicationId = "com.aistudio.arrivalarm.mrzktw"
     minSdk = 24
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.2.0"
+    versionCode = 6
+    versionName = "1.3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     manifestPlaceholders["MAPS_API_KEY"] = "YOUR_GOOGLE_MAPS_API_KEY"
@@ -29,8 +29,11 @@ android {
       keyAlias = "upload"
       keyPassword = System.getenv("KEY_PASSWORD")
     }
-    val customDebugKeystore = file("${rootDir}/debug.keystore")
-    if (customDebugKeystore.exists()) {
+    val customDebugKeystore = listOf(
+      file("${rootDir}/debug.keystore"),
+      file("${projectDir}/ci-preview.keystore")
+    ).firstOrNull { it.exists() }
+    if (customDebugKeystore != null) {
       create("debugConfig") {
         storeFile = customDebugKeystore
         storePassword = "android"
