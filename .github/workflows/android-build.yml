@@ -41,29 +41,29 @@ jobs:
       - name: Package APK for distribution
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ArrivAlarm-v1.1.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArrivAlarm-v1.2.0.apk
 
       - name: Upload ArrivAlarm APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ArrivAlarm-v1.1.0-APK
-          path: dist/ArrivAlarm-v1.1.0.apk
+          name: ArrivAlarm-v1.2.0-APK
+          path: dist/ArrivAlarm-v1.2.0.apk
           retention-days: 30
 
-      - name: Publish GitHub Release v1.1.0
+      - name: Publish GitHub Release v1.2.0
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0
-          name: ArrivAlarm v1.1.0 - Scheduled Trips & Glassmorphism UI
+          tag_name: v1.2.0
+          name: ArrivAlarm v1.2.0 - Road Routing, Auto-Reroute, Offline Search & Map Rotation
           prerelease: false
           body: |
-            ## ArrivAlarm v1.1.0
+            ## ArrivAlarm v1.2.0
 
             ### What's New
-            - **Scheduled Trips ("Schedule for Going"):** Recurring (Weekdays, Daily, custom days) or one-time departure schedules that automatically arm GPS arrival tracking via `AlarmManager` and persist across reboots.
-            - **Glassmorphism UI:** Translucent frosted glass cards, ambient radial backdrops, specular borders, and a floating glass bottom navigation bar across Map, Schedules, Saved Stops, and Settings.
-            - **6-Point Permission Health & Settings Dashboard:** Live readiness checks and one-tap fixes for Precise GPS, Background Location, Notifications, Full-Screen Lock-Screen Alarm, Exact Schedule Alarms, and Unrestricted Battery (Doze exemption).
-            - **Cleanup & CI:** Removed unused template dependencies and debug-only UI; added automated unit test verification and APK release publishing.
+            - **Road-Following Routing & Live Auto-Rerouting:** Shows the actual road path to follow (via OSRM, zero API key required) as soon as you pick a destination, complete with road distance, road ETA, Drive/Walk toggle, turn-by-turn guidance banner, and automatic rerouting when you stray >120 m off-route.
+            - **Two-Finger Map Rotation & Compass Reset-North:** Rotate the map freely with two fingers; tap the floating Compass button anytime to snap back to North.
+            - **Clean Map Styles (No More Inverted Colors):** Replaced the inverted-color filter with genuine **CartoDB Voyager** (default crisp daylight map), **CartoDB Dark Matter** (true dark navigation map), and **Classic OSM**, switchable with 1 tap on the map or in Settings.
+            - **100% Offline Search:** Search your Saved Stops, Recent Trips, auto-cached previous searches (Room DB v3), and direct GPS coordinates (`lat, lng`) even with no internet connection.
           files: |
-            dist/ArrivAlarm-v1.1.0.apk
+            dist/ArrivAlarm-v1.2.0.apk

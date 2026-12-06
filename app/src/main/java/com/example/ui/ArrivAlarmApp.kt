@@ -100,6 +100,10 @@ fun ArrivAlarmApp(
     val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
     val isResolvingPin by viewModel.isResolvingPin.collectAsStateWithLifecycle()
     val userLocation by viewModel.userLocation.collectAsStateWithLifecycle()
+    val activeRoute by viewModel.activeRoute.collectAsStateWithLifecycle()
+    val routeProfile by viewModel.routeProfile.collectAsStateWithLifecycle()
+    val isRouting by viewModel.isRouting.collectAsStateWithLifecycle()
+    val isOfflineSearchMode by viewModel.isOfflineSearchMode.collectAsStateWithLifecycle()
     val isPreviewPlaying by viewModel.isPreviewPlaying.collectAsStateWithLifecycle()
 
     var preselectedStopForSchedule by remember { mutableStateOf<SavedDestinationEntity?>(null) }
@@ -361,6 +365,10 @@ fun ArrivAlarmApp(
                         userLocation = userLocation,
                         selectedTarget = selectedTarget,
                         tripState = tripState,
+                        activeRoute = activeRoute,
+                        routeProfile = routeProfile,
+                        isRouting = isRouting,
+                        isOfflineSearchMode = isOfflineSearchMode,
                         searchQuery = searchQuery,
                         predictions = predictions,
                         isSearching = isSearching,
@@ -389,6 +397,8 @@ fun ArrivAlarmApp(
                         onRecenterLocation = {
                             viewModel.refreshUserLocation(context, centerCamera = true)
                         },
+                        onRouteProfileChange = viewModel::setRouteProfile,
+                        onCycleMapStyle = viewModel::cycleOsmMapStyle,
                         onRequestLocationPermission = requestLocationAction,
                         onRequestNotificationPermission = requestNotificationAction
                     )
@@ -477,6 +487,7 @@ fun ArrivAlarmApp(
                         onSnoozeMinutesChange = viewModel::setSnoozeMinutes,
                         onThemeModeChange = viewModel::setThemeMode,
                         onMapProviderChange = viewModel::setMapProvider,
+                        onOsmMapStyleChange = viewModel::setOsmMapStyle,
                         onRequestLocationPermission = requestLocationAction,
                         onRequestBackgroundLocationPermission = requestBackgroundLocationAction,
                         onRequestNotificationPermission = requestNotificationAction,

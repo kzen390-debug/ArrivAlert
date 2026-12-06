@@ -12,6 +12,9 @@ interface SavedDestinationDao {
     @Query("SELECT * FROM saved_destinations ORDER BY isPinned DESC, lastUsedAtMillis DESC")
     fun observeAll(): Flow<List<SavedDestinationEntity>>
 
+    @Query("SELECT * FROM saved_destinations WHERE name LIKE '%' || :query || '%' OR address LIKE '%' || :query || '%' ORDER BY isPinned DESC, lastUsedAtMillis DESC LIMIT 10")
+    suspend fun searchOffline(query: String): List<SavedDestinationEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: SavedDestinationEntity): Long
 
@@ -29,6 +32,9 @@ interface SavedDestinationDao {
 interface TripAlarmLogDao {
     @Query("SELECT * FROM trip_alarm_logs ORDER BY completedAtMillis DESC LIMIT 100")
     fun observeRecentLogs(): Flow<List<TripAlarmLogEntity>>
+
+    @Query("SELECT * FROM trip_alarm_logs WHERE destinationName LIKE '%' || :query || '%' OR address LIKE '%' || :query || '%' ORDER BY completedAtMillis DESC LIMIT 8")
+    suspend fun searchOffline(query: String): List<TripAlarmLogEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(log: TripAlarmLogEntity): Long
@@ -59,4 +65,16 @@ interface ScheduledTripDao {
 
     @Query("DELETE FROM scheduled_trips WHERE id = :id")
     suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface CachedPlaceDao {
+    @Query("SELECT * FROM cached_places WHERE name LIKE '%' || :query || '%' OR address LIKE '%' || :query || '%' ORDER BY cachedAtMillis DESC LIMIT 12")
+    suspend fun searchOffline(query: String): List<CachedPlaceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(places: List<CachedPlaceEntity>)
+
+    @Query("DELETE FROM cached_places WHERE placeKey NOT IN (SELECT placeKey FROM cached_places ORDER BY cachedAtMillis DESC LIMIT 250)")
+    suspend fun trimOldEntries()
 }

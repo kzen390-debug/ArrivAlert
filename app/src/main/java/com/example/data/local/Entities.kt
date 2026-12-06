@@ -46,3 +46,13 @@ data class ScheduledTripEntity(
     val savedDestinationId: Long? = null,
     val createdAtMillis: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "cached_places")
+data class CachedPlaceEntity(
+    @PrimaryKey val placeKey: String,
+    val name: String,
+    val address: String,
+    val latitude: Double,
+    val longitude: Double,
+    val cachedAtMillis: Long = System.currentTimeMillis()
+)

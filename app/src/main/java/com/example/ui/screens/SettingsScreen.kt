@@ -71,6 +71,7 @@ import com.example.R
 import com.example.data.model.AlarmPreferences
 import com.example.data.model.AppThemeMode
 import com.example.data.model.MapProvider
+import com.example.data.model.OsmMapStyle
 import com.example.data.model.VibrationPattern
 import com.example.data.model.formatRadius
 import com.example.ui.components.GlassBackdrop
@@ -104,6 +105,7 @@ fun SettingsScreen(
     onSnoozeMinutesChange: (Int) -> Unit,
     onThemeModeChange: (AppThemeMode) -> Unit,
     onMapProviderChange: (MapProvider) -> Unit,
+    onOsmMapStyleChange: (OsmMapStyle) -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestBackgroundLocationPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -611,6 +613,35 @@ fun SettingsScreen(
                                     .weight(1f)
                                     .testTag("map_provider_chip_${provider.name.lowercase()}")
                             )
+                        }
+                    }
+
+                    if (preferences.mapProvider == MapProvider.OPEN_STREET_MAP) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Map Style",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "True daylight and dark basemaps with zero inverted colors",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OsmMapStyle.entries.forEach { style ->
+                                FilterChip(
+                                    selected = preferences.osmMapStyle == style,
+                                    onClick = { onOsmMapStyleChange(style) },
+                                    label = { Text(style.displayName) },
+                                    modifier = Modifier.testTag("osm_style_chip_${style.name.lowercase()}")
+                                )
+                            }
                         }
                     }
                 }

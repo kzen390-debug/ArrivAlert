@@ -23,8 +23,12 @@ import com.example.data.model.AlarmPreferences
 import com.example.data.model.AppThemeMode
 import com.example.data.model.DestinationTarget
 import com.example.data.model.MapProvider
+import com.example.data.model.NavigationRoute
+import com.example.data.model.OsmMapStyle
 import com.example.data.model.PlacePredictionItem
+import com.example.data.model.RouteProfile
 import com.example.data.model.VibrationPattern
+import com.example.data.repository.RoutingMath
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.maps.model.LatLng
@@ -93,11 +97,23 @@ class MainViewModel(
     private val _isSearching = MutableStateFlow(false)
     val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
 
+    private val _isOfflineSearchMode = MutableStateFlow(false)
+    val isOfflineSearchMode: StateFlow<Boolean> = _isOfflineSearchMode.asStateFlow()
+
     private val _isResolvingPin = MutableStateFlow(false)
     val isResolvingPin: StateFlow<Boolean> = _isResolvingPin.asStateFlow()
 
     private val _userLocation = MutableStateFlow<LatLng?>(null)
     val userLocation: StateFlow<LatLng?> = _userLocation.asStateFlow()
+
+    private val _routeProfile = MutableStateFlow(RouteProfile.DRIVING)
+    val routeProfile: StateFlow<RouteProfile> = _routeProfile.asStateFlow()
+
+    private val _activeRoute = MutableStateFlow<NavigationRoute?>(null)
+    val activeRoute: StateFlow<NavigationRoute?> = _activeRoute.asStateFlow()
+
+    private val _isRouting = MutableStateFlow(false)
+    val isRouting: StateFlow<Boolean> = _isRouting.asStateFlow()
 
     private val _cameraFocusEvent = MutableSharedFlow<LatLng>(extraBufferCapacity = 4)
     val cameraFocusEvent: SharedFlow<LatLng> = _cameraFocusEvent.asSharedFlow()
@@ -106,9 +122,72 @@ class MainViewModel(
     val snackbarMessage: SharedFlow<String> = _snackbarMessage.asSharedFlow()
 
     private var searchJob: Job? = null
+    private var routingJob: Job? = null
+    private var lastRerouteAtMillis: Long = 0L
 
     init {
         refreshUserLocation(application)
+        observeLiveAutoRerouting()
+    }
+
+    private fun observeLiveAutoRerouting() {
+        viewModelScope.launch {
+            tripState.collect { state ->
+                if (state is ActiveTripState.Armed) {
+                    val lat = state.currentLatitude
+                    val lng = state.currentLongitude
+                    if (lat != null && lng != null) {
+                        val livePos = LatLng(lat, lng)
+                        _userLocation.value = livePos
+                        val currentRoute = _activeRoute.value
+                        val now = System.currentTimeMillis()
+                        val needsInitialRoute = currentRoute == null
+                        val isOffRoute = currentRoute != null &&
+                            !currentRoute.isOfflineFallback &&
+                            RoutingMath.distanceToPolylineMeters(livePos, currentRoute.points) > OFF_ROUTE_THRESHOLD_METERS
+
+                        if ((needsInitialRoute || isOffRoute) && now - lastRerouteAtMillis > REROUTE_COOLDOWN_MILLIS) {
+                            lastRerouteAtMillis = now
+                            recalculateRoute(livePos, state.target)
+                        }
+                    }
+                } else if (state is ActiveTripState.Idle && _selectedTarget.value == null) {
+                    _activeRoute.value = null
+                }
+            }
+        }
+    }
+
+    private fun recalculateRoute(origin: LatLng?, target: DestinationTarget?) {
+        routingJob?.cancel()
+        if (origin == null || target == null) {
+            _activeRoute.value = null
+            _isRouting.value = false
+            return
+        }
+        val destination = LatLng(target.latitude, target.longitude)
+        val profile = _routeProfile.value
+        routingJob = viewModelScope.launch {
+            _isRouting.value = true
+            val route = container.routingRepository.fetchRoute(
+                origin = origin,
+                destination = destination,
+                profile = profile
+            )
+            _activeRoute.value = route
+            _isRouting.value = false
+        }
+    }
+
+    fun setRouteProfile(profile: RouteProfile) {
+        if (_routeProfile.value == profile) return
+        _routeProfile.value = profile
+        val target = when (val s = tripState.value) {
+            is ActiveTripState.Armed -> s.target
+            is ActiveTripState.Snoozed -> s.target
+            else -> _selectedTarget.value
+        }
+        recalculateRoute(_userLocation.value, target)
     }
 
     fun onSearchQueryChanged(query: String) {
@@ -117,12 +196,15 @@ class MainViewModel(
         if (query.trim().length < 2) {
             _predictions.value = emptyList()
             _isSearching.value = false
+            _isOfflineSearchMode.value = !container.placesAndGeocodingRepository.isNetworkAvailable()
             return
         }
 
         searchJob = viewModelScope.launch {
-            delay(280L)
+            delay(240L)
             _isSearching.value = true
+            val online = container.placesAndGeocodingRepository.isNetworkAvailable()
+            _isOfflineSearchMode.value = !online
             val result = container.placesAndGeocodingRepository.searchPlaces(
                 query = query,
                 biasLocation = _userLocation.value,
@@ -159,6 +241,7 @@ class MainViewModel(
                 _searchQuery.value = target.name
                 _predictions.value = emptyList()
                 _cameraFocusEvent.tryEmit(LatLng(target.latitude, target.longitude))
+                recalculateRoute(_userLocation.value, target)
             }.onFailure { error ->
                 _snackbarMessage.tryEmit(error.localizedMessage ?: "Could not load place details")
             }
@@ -177,6 +260,7 @@ class MainViewModel(
             _selectedTarget.value = target
             _predictions.value = emptyList()
             _isResolvingPin.value = false
+            recalculateRoute(_userLocation.value, target)
         }
     }
 
@@ -187,6 +271,7 @@ class MainViewModel(
 
     fun clearSelectedTarget() {
         _selectedTarget.value = null
+        _activeRoute.value = null
     }
 
     fun saveCurrentTarget(customName: String) {
@@ -218,6 +303,7 @@ class MainViewModel(
         _searchQuery.value = entity.name
         _predictions.value = emptyList()
         _cameraFocusEvent.tryEmit(LatLng(entity.latitude, entity.longitude))
+        recalculateRoute(_userLocation.value, target)
     }
 
     fun armCurrentTarget(context: Context) {
@@ -236,6 +322,7 @@ class MainViewModel(
         )
         _selectedTarget.value = target
         _cameraFocusEvent.tryEmit(LatLng(entity.latitude, entity.longitude))
+        recalculateRoute(_userLocation.value, target)
         armTargetInternal(context, target)
     }
 
@@ -250,6 +337,7 @@ class MainViewModel(
         )
         _selectedTarget.value = target
         _cameraFocusEvent.tryEmit(LatLng(schedule.latitude, schedule.longitude))
+        recalculateRoute(_userLocation.value, target)
         armTargetInternal(context, target)
     }
 
@@ -372,9 +460,14 @@ class MainViewModel(
         centerCamera: Boolean
     ) {
         val latLng = LatLng(latitude, longitude)
+        val previous = _userLocation.value
         _userLocation.value = latLng
         if (centerCamera) {
             _cameraFocusEvent.tryEmit(latLng)
+        }
+        val target = _selectedTarget.value
+        if (target != null && (previous == null || _activeRoute.value == null)) {
+            recalculateRoute(latLng, target)
         }
     }
 
@@ -482,6 +575,18 @@ class MainViewModel(
         viewModelScope.launch { container.preferencesRepository.setMapProvider(provider) }
     }
 
+    fun setOsmMapStyle(style: OsmMapStyle) {
+        viewModelScope.launch { container.preferencesRepository.setOsmMapStyle(style) }
+    }
+
+    fun cycleOsmMapStyle() {
+        val styles = OsmMapStyle.entries
+        val currentIdx = styles.indexOf(preferences.value.osmMapStyle).coerceAtLeast(0)
+        val next = styles[(currentIdx + 1) % styles.size]
+        setOsmMapStyle(next)
+        _snackbarMessage.tryEmit("Map style: ${next.displayName}")
+    }
+
     class Factory(
         private val application: Application,
         private val container: AppContainer
@@ -490,5 +595,10 @@ class MainViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return MainViewModel(application, container) as T
         }
+    }
+
+    companion object {
+        private const val OFF_ROUTE_THRESHOLD_METERS = 120f
+        private const val REROUTE_COOLDOWN_MILLIS = 15_000L
     }
 }

@@ -1,0 +1,80 @@
+package com.example.data.repository
+
+import com.example.data.model.RouteProfile
+import com.google.android.gms.maps.model.LatLng
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RoutingAndOfflineSearchTest {
+
+    @Test
+    fun `coordinate parser extracts valid lat lng offline`() {
+        val parsed = CoordinateQueryParser.parse("11.5521, 122.3814")
+        assertNotNull(parsed)
+        assertEquals(11.5521, parsed!!.latitude, 0.0001)
+        assertEquals(122.3814, parsed.longitude, 0.0001)
+
+        assertNull(CoordinateQueryParser.parse("95.0, 122.0"))
+        assertNull(CoordinateQueryParser.parse("Central Station"))
+    }
+
+    @Test
+    fun `distance to polyline detects on-route vs off-route accurately`() {
+        val route = listOf(
+            LatLng(11.5500, 122.3800),
+            LatLng(11.5600, 122.3800)
+        )
+        val onRoute = LatLng(11.5550, 122.3800)
+        val offRoute = LatLng(11.5550, 122.3830) // ~325m east
+
+        assertTrue(RoutingMath.distanceToPolylineMeters(onRoute, route) < 10f)
+        assertTrue(RoutingMath.distanceToPolylineMeters(offRoute, route) > 250f)
+    }
+
+    @Test
+    fun `osrm response parses geometry distance duration and turn steps`() {
+        val sampleJson = """
+        {
+          "code": "Ok",
+          "routes": [
+            {
+              "distance": 1850.5,
+              "duration": 240.0,
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[122.380, 11.550], [122.382, 11.555], [122.385, 11.560]]
+              },
+              "legs": [
+                {
+                  "steps": [
+                    {
+                      "name": "National Highway",
+                      "distance": 1200.0,
+                      "maneuver": { "type": "depart", "location": [122.380, 11.550] }
+                    },
+                    {
+                      "name": "Rizal Street",
+                      "distance": 650.5,
+                      "maneuver": { "type": "turn", "modifier": "right", "location": [122.382, 11.555] }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+        """.trimIndent()
+
+        val route = RoutingMath.parseOsrmResponse(sampleJson, RouteProfile.DRIVING)
+        assertNotNull(route)
+        assertEquals(3, route!!.points.size)
+        assertEquals(1850.5f, route.distanceMeters, 0.5f)
+        assertEquals(240L, route.durationSeconds)
+        assertEquals(2, route.steps.size)
+        assertEquals("Head along National Highway", route.steps[0].instruction)
+        assertEquals("Turn right onto Rizal Street", route.steps[1].instruction)
+    }
+}

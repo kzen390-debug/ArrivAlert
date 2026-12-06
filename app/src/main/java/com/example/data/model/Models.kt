@@ -1,5 +1,6 @@
 package com.example.data.model
 
+import com.google.android.gms.maps.model.LatLng
 import java.util.Locale
 import kotlin.math.max
 
@@ -13,6 +14,34 @@ enum class MapProvider(val displayName: String) {
     OPEN_STREET_MAP("OpenStreetMap (Free)"),
     GOOGLE_MAPS("Google Maps")
 }
+
+enum class OsmMapStyle(val displayName: String) {
+    VOYAGER("Voyager (Clean)"),
+    DARK_MATTER("Dark Matter"),
+    STANDARD_OSM("Classic OSM"),
+    AUTO_THEME("Auto (Theme)")
+}
+
+enum class RouteProfile(val displayName: String, val osrmProfile: String) {
+    DRIVING("Drive / Transit", "driving"),
+    WALKING("Walk", "foot")
+}
+
+data class RouteStep(
+    val instruction: String,
+    val roadName: String,
+    val distanceMeters: Float,
+    val location: LatLng
+)
+
+data class NavigationRoute(
+    val points: List<LatLng>,
+    val distanceMeters: Float,
+    val durationSeconds: Long,
+    val steps: List<RouteStep>,
+    val profile: RouteProfile,
+    val isOfflineFallback: Boolean = false
+)
 
 enum class TripOutcome {
     TRIGGERED,
@@ -96,7 +125,8 @@ data class DestinationTarget(
 data class PlacePredictionItem(
     val placeId: String,
     val primaryText: String,
-    val secondaryText: String
+    val secondaryText: String,
+    val isOfflineResult: Boolean = false
 )
 
 data class AlarmPreferences(
@@ -110,7 +140,8 @@ data class AlarmPreferences(
     val ringtoneUri: String? = null,
     val ringtoneTitle: String = "System Default Alarm",
     val themeMode: AppThemeMode = AppThemeMode.NIGHT_COMMUTE,
-    val mapProvider: MapProvider = MapProvider.OPEN_STREET_MAP
+    val mapProvider: MapProvider = MapProvider.OPEN_STREET_MAP,
+    val osmMapStyle: OsmMapStyle = OsmMapStyle.VOYAGER
 )
 
 sealed interface ActiveTripState {

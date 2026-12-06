@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AlarmPreferences
 import com.example.data.model.AppThemeMode
 import com.example.data.model.MapProvider
+import com.example.data.model.OsmMapStyle
 import com.example.data.model.VibrationPattern
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -32,6 +33,7 @@ class PreferencesRepository(private val context: Context) {
         val RINGTONE_TITLE = stringPreferencesKey("ringtone_title")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MAP_PROVIDER = stringPreferencesKey("map_provider")
+        val OSM_MAP_STYLE = stringPreferencesKey("osm_map_style")
     }
 
     val preferences: Flow<AlarmPreferences> = context.alarmDataStore.data.map { prefs ->
@@ -55,7 +57,10 @@ class PreferencesRepository(private val context: Context) {
             } ?: AppThemeMode.NIGHT_COMMUTE,
             mapProvider = prefs[Keys.MAP_PROVIDER]?.let { raw ->
                 MapProvider.entries.firstOrNull { it.name == raw }
-            } ?: MapProvider.OPEN_STREET_MAP
+            } ?: MapProvider.OPEN_STREET_MAP,
+            osmMapStyle = prefs[Keys.OSM_MAP_STYLE]?.let { raw ->
+                OsmMapStyle.entries.firstOrNull { it.name == raw }
+            } ?: OsmMapStyle.VOYAGER
         )
     }
 
@@ -107,5 +112,9 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setMapProvider(provider: MapProvider) {
         context.alarmDataStore.edit { it[Keys.MAP_PROVIDER] = provider.name }
+    }
+
+    suspend fun setOsmMapStyle(style: OsmMapStyle) {
+        context.alarmDataStore.edit { it[Keys.OSM_MAP_STYLE] = style.name }
     }
 }

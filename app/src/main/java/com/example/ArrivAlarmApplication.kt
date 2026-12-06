@@ -7,6 +7,7 @@ import com.example.data.local.ArrivAlarmDatabase
 import com.example.data.local.PreferencesRepository
 import com.example.data.repository.DestinationRepository
 import com.example.data.repository.PlacesAndGeocodingRepository
+import com.example.data.repository.RoutingRepository
 import com.example.data.repository.ScheduleRepository
 import com.example.data.repository.TripTrackingRepository
 import com.example.schedule.TripScheduleManager
@@ -70,7 +71,16 @@ class AppContainer(application: Application) {
     }
 
     val placesAndGeocodingRepository: PlacesAndGeocodingRepository by lazy {
-        PlacesAndGeocodingRepository(application)
+        PlacesAndGeocodingRepository(
+            context = application,
+            savedDestinationDao = database.savedDestinationDao(),
+            tripAlarmLogDao = database.tripAlarmLogDao(),
+            cachedPlaceDao = database.cachedPlaceDao()
+        )
+    }
+
+    val routingRepository: RoutingRepository by lazy {
+        RoutingRepository(application)
     }
 
     val alarmMediaController: AlarmMediaController by lazy {

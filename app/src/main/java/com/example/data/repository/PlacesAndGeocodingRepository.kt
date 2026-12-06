@@ -3,8 +3,14 @@ package com.example.data.repository
 import android.content.Context
 import android.location.Address
 import android.location.Geocoder
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import com.example.BuildConfig
+import com.example.data.local.CachedPlaceDao
+import com.example.data.local.CachedPlaceEntity
+import com.example.data.local.SavedDestinationDao
+import com.example.data.local.TripAlarmLogDao
 import com.example.data.model.DestinationTarget
 import com.example.data.model.MapProvider
 import com.example.data.model.PlacePredictionItem
@@ -29,7 +35,24 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-class PlacesAndGeocodingRepository(private val context: Context) {
+object CoordinateQueryParser {
+    private val COORD_REGEX = Regex("^\s*(-?\d+(?:\.\d+)?)\s*[,\s]+\s*(-?\d+(?:\.\d+)?)\s*$")
+
+    fun parse(query: String): LatLng? {
+        val match = COORD_REGEX.matchEntire(query) ?: return null
+        val lat = match.groupValues[1].toDoubleOrNull() ?: return null
+        val lng = match.groupValues[2].toDoubleOrNull() ?: return null
+        if (lat !in -90.0..90.0 || lng !in -180.0..180.0) return null
+        return LatLng(lat, lng)
+    }
+}
+
+class PlacesAndGeocodingRepository(
+    private val context: Context,
+    private val savedDestinationDao: SavedDestinationDao? = null,
+    private val tripAlarmLogDao: TripAlarmLogDao? = null,
+    private val cachedPlaceDao: CachedPlaceDao? = null
+) {
 
     private var placesClient: PlacesClient? = null
     private var sessionToken: AutocompleteSessionToken? = null
@@ -45,6 +68,16 @@ class PlacesAndGeocodingRepository(private val context: Context) {
                 key != "YOUR_GOOGLE_MAPS_API_KEY" &&
                 key != "MY_GEMINI_API_KEY"
         }
+
+    fun isNetworkAvailable(): Boolean {
+        return runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return@runCatching true
+            val network = cm.activeNetwork ?: return@runCatching false
+            val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.getOrDefault(true)
+    }
 
     private fun ensureClient(): PlacesClient? {
         if (!isApiKeyConfigured) return null
@@ -70,10 +103,48 @@ class PlacesAndGeocodingRepository(private val context: Context) {
         val trimmed = query.trim()
         if (trimmed.length < 2) return@withContext Result.success(emptyList())
 
+        val combined = mutableListOf<PlacePredictionItem>()
+        val seenNames = mutableSetOf<String>()
+
+        // 1. Direct coordinate search (works 100% offline)
+        CoordinateQueryParser.parse(trimmed)?.let { coords ->
+            val key = "${OFFLINE_COORD_PREFIX}${coords.latitude}_${coords.longitude}"
+            val label = formatCoords(coords.latitude, coords.longitude)
+            cachedTargets[key] = DestinationTarget(
+                name = "Coordinates ($label)",
+                address = label,
+                latitude = coords.latitude,
+                longitude = coords.longitude,
+                radiusMeters = 500
+            )
+            combined += PlacePredictionItem(
+                placeId = key,
+                primaryText = "Go to $label",
+                secondaryText = "Direct GPS Coordinates • Offline",
+                isOfflineResult = true
+            )
+            seenNames += label.lowercase(Locale.US)
+        }
+
+        // 2. Local offline index: Saved Stops + Cached Searches + Trip History
+        val localMatches = searchLocalOfflineDatabase(trimmed)
+        localMatches.forEach { item ->
+            if (seenNames.add(item.primaryText.lowercase(Locale.US))) {
+                combined += item
+            }
+        }
+
+        // 3. If offline, return local matches cleanly without throwing network errors
+        if (!isNetworkAvailable()) {
+            return@withContext Result.success(combined)
+        }
+
+        // 4. Online search (Google Places if configured & selected, else Nominatim + Geocoder)
+        var onlineResults: List<PlacePredictionItem> = emptyList()
         if (mapProvider == MapProvider.GOOGLE_MAPS) {
             val client = ensureClient()
             if (client != null) {
-                val placesResult = runCatching {
+                onlineResults = runCatching {
                     val token = sessionToken ?: AutocompleteSessionToken.newInstance().also {
                         sessionToken = it
                     }
@@ -92,35 +163,108 @@ class PlacesAndGeocodingRepository(private val context: Context) {
                         PlacePredictionItem(
                             placeId = prediction.placeId,
                             primaryText = prediction.getPrimaryText(null).toString(),
-                            secondaryText = prediction.getSecondaryText(null).toString()
+                            secondaryText = prediction.getSecondaryText(null).toString(),
+                            isOfflineResult = false
                         )
                     }
-                }
-                if (placesResult.isSuccess) {
-                    return@withContext placesResult
-                }
+                }.getOrDefault(emptyList())
             }
         }
 
-        // OpenStreetMap Nominatim search (zero billing / no API key required)
-        val nominatimResults = nominatimSearch(trimmed, biasLocation)
-        if (nominatimResults.isNotEmpty()) {
-            return@withContext Result.success(nominatimResults)
+        if (onlineResults.isEmpty()) {
+            onlineResults = nominatimSearch(trimmed, biasLocation)
+        }
+        if (onlineResults.isEmpty()) {
+            onlineResults = forwardGeocodeSearch(trimmed)
         }
 
-        // Fallback to Android Geocoder forward search
-        val fallback = forwardGeocodeSearch(trimmed)
-        Result.success(fallback)
+        onlineResults.forEach { item ->
+            if (seenNames.add("${item.primaryText.lowercase(Locale.US)}|${item.secondaryText.lowercase(Locale.US)}")) {
+                combined += item
+            }
+        }
+
+        Result.success(combined)
+    }
+
+    private suspend fun searchLocalOfflineDatabase(query: String): List<PlacePredictionItem> {
+        val results = mutableListOf<PlacePredictionItem>()
+
+        savedDestinationDao?.searchOffline(query)?.forEach { stop ->
+            val key = "${OFFLINE_SAVED_PREFIX}${stop.id}"
+            cachedTargets[key] = DestinationTarget(
+                name = stop.name,
+                address = stop.address,
+                latitude = stop.latitude,
+                longitude = stop.longitude,
+                radiusMeters = stop.defaultRadiusMeters,
+                savedDestinationId = stop.id
+            )
+            results += PlacePredictionItem(
+                placeId = key,
+                primaryText = stop.name,
+                secondaryText = "Saved Stop • ${stop.address.ifBlank { formatCoords(stop.latitude, stop.longitude) }}",
+                isOfflineResult = true
+            )
+        }
+
+        cachedPlaceDao?.searchOffline(query)?.forEach { cached ->
+            val key = "${OFFLINE_CACHE_PREFIX}${cached.placeKey}"
+            cachedTargets[key] = DestinationTarget(
+                name = cached.name,
+                address = cached.address,
+                latitude = cached.latitude,
+                longitude = cached.longitude,
+                radiusMeters = 500
+            )
+            results += PlacePredictionItem(
+                placeId = key,
+                primaryText = cached.name,
+                secondaryText = "Offline Cache • ${cached.address}",
+                isOfflineResult = true
+            )
+        }
+
+        tripAlarmLogDao?.searchOffline(query)?.forEach { log ->
+            val key = "${OFFLINE_LOG_PREFIX}${log.id}"
+            cachedTargets[key] = DestinationTarget(
+                name = log.destinationName,
+                address = log.address,
+                latitude = log.latitude,
+                longitude = log.longitude,
+                radiusMeters = log.radiusMeters
+            )
+            results += PlacePredictionItem(
+                placeId = key,
+                primaryText = log.destinationName,
+                secondaryText = "Recent Trip • ${log.address.ifBlank { formatCoords(log.latitude, log.longitude) }}",
+                isOfflineResult = true
+            )
+        }
+
+        return results
     }
 
     suspend fun fetchPlaceTarget(
         placeId: String,
         defaultRadiusMeters: Int
     ): Result<DestinationTarget> = withContext(Dispatchers.IO) {
-        if (placeId.startsWith(GEOCODER_PREFIX) || placeId.startsWith(NOMINATIM_PREFIX)) {
+        if (placeId.startsWith(GEOCODER_PREFIX) ||
+            placeId.startsWith(NOMINATIM_PREFIX) ||
+            placeId.startsWith(OFFLINE_SAVED_PREFIX) ||
+            placeId.startsWith(OFFLINE_CACHE_PREFIX) ||
+            placeId.startsWith(OFFLINE_LOG_PREFIX) ||
+            placeId.startsWith(OFFLINE_COORD_PREFIX)
+        ) {
             val cached = cachedTargets[placeId]
             return@withContext if (cached != null) {
-                Result.success(cached.copy(radiusMeters = defaultRadiusMeters))
+                val resolved = if (placeId.startsWith(OFFLINE_SAVED_PREFIX)) {
+                    cached
+                } else {
+                    cached.copy(radiusMeters = defaultRadiusMeters)
+                }
+                persistToOfflineCache(resolved)
+                Result.success(resolved)
             } else {
                 Result.failure(IllegalStateException("Selected location is no longer cached."))
             }
@@ -153,7 +297,7 @@ class PlacesAndGeocodingRepository(private val context: Context) {
                 latitude = location.latitude,
                 longitude = location.longitude,
                 radiusMeters = defaultRadiusMeters
-            )
+            ).also { persistToOfflineCache(it) }
         }
     }
 
@@ -163,7 +307,7 @@ class PlacesAndGeocodingRepository(private val context: Context) {
     ): DestinationTarget = withContext(Dispatchers.IO) {
         val fallbackCoords = formatCoords(latLng.latitude, latLng.longitude)
 
-        if (Geocoder.isPresent()) {
+        if (isNetworkAvailable() && Geocoder.isPresent()) {
             val addressObj: Address? = runCatching {
                 val geocoder = Geocoder(context.applicationContext, Locale.getDefault())
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -197,14 +341,16 @@ class PlacesAndGeocodingRepository(private val context: Context) {
                     latitude = latLng.latitude,
                     longitude = latLng.longitude,
                     radiusMeters = defaultRadiusMeters
-                )
+                ).also { persistToOfflineCache(it) }
             }
         }
 
-        // Nominatim reverse geocoding fallback when platform Geocoder is unavailable
-        val nominatimPin = nominatimReverse(latLng, defaultRadiusMeters)
-        if (nominatimPin != null) {
-            return@withContext nominatimPin
+        if (isNetworkAvailable()) {
+            val nominatimPin = nominatimReverse(latLng, defaultRadiusMeters)
+            if (nominatimPin != null) {
+                persistToOfflineCache(nominatimPin)
+                return@withContext nominatimPin
+            }
         }
 
         DestinationTarget(
@@ -216,7 +362,26 @@ class PlacesAndGeocodingRepository(private val context: Context) {
         )
     }
 
-    private fun nominatimSearch(
+    private suspend fun persistToOfflineCache(target: DestinationTarget) {
+        val dao = cachedPlaceDao ?: return
+        runCatching {
+            val key = "${target.name.lowercase(Locale.US)}_${String.format(Locale.US, "%.4f_%.4f", target.latitude, target.longitude)}"
+            dao.upsertAll(
+                listOf(
+                    CachedPlaceEntity(
+                        placeKey = key,
+                        name = target.name,
+                        address = target.address,
+                        latitude = target.latitude,
+                        longitude = target.longitude
+                    )
+                )
+            )
+            dao.trimOldEntries()
+        }
+    }
+
+    private suspend fun nominatimSearch(
         query: String,
         biasLocation: LatLng?
     ): List<PlacePredictionItem> {
@@ -237,6 +402,7 @@ class PlacesAndGeocodingRepository(private val context: Context) {
             val body = httpGet(urlStr) ?: return@runCatching emptyList()
             val array = JSONArray(body)
             val results = mutableListOf<PlacePredictionItem>()
+            val toCache = mutableListOf<CachedPlaceEntity>()
 
             for (i in 0 until array.length()) {
                 val obj = array.optJSONObject(i) ?: continue
@@ -258,11 +424,25 @@ class PlacesAndGeocodingRepository(private val context: Context) {
                     longitude = lon,
                     radiusMeters = 500
                 )
+                toCache += CachedPlaceEntity(
+                    placeKey = "osm_$osmId",
+                    name = primary,
+                    address = secondary,
+                    latitude = lat,
+                    longitude = lon
+                )
                 results += PlacePredictionItem(
                     placeId = key,
                     primaryText = primary,
-                    secondaryText = secondary
+                    secondaryText = secondary,
+                    isOfflineResult = false
                 )
+            }
+            if (toCache.isNotEmpty()) {
+                runCatching {
+                    cachedPlaceDao?.upsertAll(toCache)
+                    cachedPlaceDao?.trimOldEntries()
+                }
             }
             results
         }.getOrDefault(emptyList())
@@ -301,7 +481,7 @@ class PlacesAndGeocodingRepository(private val context: Context) {
             requestMethod = "GET"
             connectTimeout = 7_000
             readTimeout = 7_000
-            setRequestProperty("User-Agent", "ArrivAlarm/1.0 (${context.packageName})")
+            setRequestProperty("User-Agent", "ArrivAlarm/${BuildConfig.VERSION_NAME} (${context.packageName})")
             setRequestProperty("Accept", "application/json")
         }
         return try {
@@ -351,7 +531,8 @@ class PlacesAndGeocodingRepository(private val context: Context) {
             PlacePredictionItem(
                 placeId = key,
                 primaryText = primary,
-                secondaryText = fullAddress
+                secondaryText = fullAddress,
+                isOfflineResult = false
             )
         }
     }
@@ -363,6 +544,10 @@ class PlacesAndGeocodingRepository(private val context: Context) {
     companion object {
         private const val GEOCODER_PREFIX = "geocoder_"
         private const val NOMINATIM_PREFIX = "nominatim_"
+        private const val OFFLINE_SAVED_PREFIX = "offline_saved_"
+        private const val OFFLINE_CACHE_PREFIX = "offline_cache_"
+        private const val OFFLINE_LOG_PREFIX = "offline_log_"
+        private const val OFFLINE_COORD_PREFIX = "offline_coord_"
     }
 }
 

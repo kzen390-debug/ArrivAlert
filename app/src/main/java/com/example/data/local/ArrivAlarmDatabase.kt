@@ -11,15 +11,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         SavedDestinationEntity::class,
         TripAlarmLogEntity::class,
-        ScheduledTripEntity::class
+        ScheduledTripEntity::class,
+        CachedPlaceEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class ArrivAlarmDatabase : RoomDatabase() {
     abstract fun savedDestinationDao(): SavedDestinationDao
     abstract fun tripAlarmLogDao(): TripAlarmLogDao
     abstract fun scheduledTripDao(): ScheduledTripDao
+    abstract fun cachedPlaceDao(): CachedPlaceDao
 
     companion object {
         @Volatile
@@ -50,6 +52,24 @@ abstract class ArrivAlarmDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_places` (
+                        `placeKey` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `address` TEXT NOT NULL,
+                        `latitude` REAL NOT NULL,
+                        `longitude` REAL NOT NULL,
+                        `cachedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`placeKey`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): ArrivAlarmDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -57,7 +77,7 @@ abstract class ArrivAlarmDatabase : RoomDatabase() {
                     ArrivAlarmDatabase::class.java,
                     "arrivalarm.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }
