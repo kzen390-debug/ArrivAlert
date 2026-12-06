@@ -60,7 +60,7 @@ class PreferencesRepository(private val context: Context) {
             } ?: MapProvider.OPEN_STREET_MAP,
             osmMapStyle = prefs[Keys.OSM_MAP_STYLE]?.let { raw ->
                 OsmMapStyle.entries.firstOrNull { it.name == raw }
-            } ?: OsmMapStyle.VOYAGER
+            } ?: OsmMapStyle.STANDARD_OSM
         )
     }
 

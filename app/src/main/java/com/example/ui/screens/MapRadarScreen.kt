@@ -341,8 +341,8 @@ fun MapRadarScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.End,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = if (isExpandedScreen) 24.dp else 18.dp)
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 14.dp)
             ) {
                 if (preferences.mapProvider == MapProvider.OPEN_STREET_MAP && abs(osmMapOrientation) > 2f) {
                     SmallFloatingActionButton(

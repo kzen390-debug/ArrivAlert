@@ -18,7 +18,7 @@ enum class MapProvider(val displayName: String) {
 enum class OsmMapStyle(val displayName: String) {
     VOYAGER("Voyager (Clean)"),
     DARK_MATTER("Dark Matter"),
-    STANDARD_OSM("Classic OSM"),
+    STANDARD_OSM("OpenStreetMap"),
     AUTO_THEME("Auto (Theme)")
 }
 
@@ -141,7 +141,7 @@ data class AlarmPreferences(
     val ringtoneTitle: String = "System Default Alarm",
     val themeMode: AppThemeMode = AppThemeMode.NIGHT_COMMUTE,
     val mapProvider: MapProvider = MapProvider.OPEN_STREET_MAP,
-    val osmMapStyle: OsmMapStyle = OsmMapStyle.VOYAGER
+    val osmMapStyle: OsmMapStyle = OsmMapStyle.STANDARD_OSM
 )
 
 sealed interface ActiveTripState {

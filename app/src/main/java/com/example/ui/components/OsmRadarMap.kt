@@ -135,7 +135,7 @@ fun OsmRadarMap(
     val mapView = remember {
         ensureOsmdroidConfigured(context)
         MapView(context).apply {
-            setTileSource(CARTO_VOYAGER_TILE_SOURCE)
+            setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             isTilesScaledToDpi = true

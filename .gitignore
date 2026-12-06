@@ -17,6 +17,7 @@ google-services.json
 *.iml
 *.jks
 *.keystore
+!app/ci-preview.keystore
 *.p12
 *.pem
 *.apk
