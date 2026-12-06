@@ -12,9 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedDestinationEntity::class,
         TripAlarmLogEntity::class,
         ScheduledTripEntity::class,
-        CachedPlaceEntity::class
+        CachedPlaceEntity::class,
+        CachedRouteEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class ArrivAlarmDatabase : RoomDatabase() {
@@ -22,6 +23,7 @@ abstract class ArrivAlarmDatabase : RoomDatabase() {
     abstract fun tripAlarmLogDao(): TripAlarmLogDao
     abstract fun scheduledTripDao(): ScheduledTripDao
     abstract fun cachedPlaceDao(): CachedPlaceDao
+    abstract fun cachedRouteDao(): CachedRouteDao
 
     companion object {
         @Volatile
@@ -70,6 +72,29 @@ abstract class ArrivAlarmDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_routes` (
+                        `routeKey` TEXT NOT NULL,
+                        `originLat` REAL NOT NULL,
+                        `originLng` REAL NOT NULL,
+                        `destLat` REAL NOT NULL,
+                        `destLng` REAL NOT NULL,
+                        `profileName` TEXT NOT NULL,
+                        `distanceMeters` REAL NOT NULL,
+                        `durationSeconds` INTEGER NOT NULL,
+                        `pointsJson` TEXT NOT NULL,
+                        `stepsJson` TEXT NOT NULL,
+                        `cachedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`routeKey`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): ArrivAlarmDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -77,7 +102,7 @@ abstract class ArrivAlarmDatabase : RoomDatabase() {
                     ArrivAlarmDatabase::class.java,
                     "arrivalarm.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -35,43 +35,35 @@ jobs:
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
-      - name: Build APK (Signed with Upload Keystore if Secrets Configured, else Fixed Preview Keystore)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Build Debug APK (Installable Preview)
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Package APK for distribution
         run: |
           mkdir -p dist
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > "${{ github.workspace }}/release-upload.jks"
-            export KEYSTORE_PATH="${{ github.workspace }}/release-upload.jks"
-            ./gradlew assembleRelease --stacktrace
-            cp app/build/outputs/apk/release/app-release.apk dist/ArrivAlarm-v1.2.1.apk
-          else
-            ./gradlew assembleDebug --stacktrace
-            cp app/build/outputs/apk/debug/app-debug.apk dist/ArrivAlarm-v1.2.1.apk
-          fi
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ArrivAlarm-v1.2.0.apk
 
       - name: Upload ArrivAlarm APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ArrivAlarm-v1.2.1-APK
-          path: dist/ArrivAlarm-v1.2.1.apk
+          name: ArrivAlarm-v1.2.0-APK
+          path: dist/ArrivAlarm-v1.2.0.apk
           retention-days: 30
 
-      - name: Publish GitHub Release v1.2.1
+      - name: Publish GitHub Release v1.2.0
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.1
-          name: ArrivAlarm v1.2.1 - OpenStreetMap Restored, Fixed Signing Key & Layout Polish
+          tag_name: v1.2.0
+          name: ArrivAlarm v1.2.0 - Road Routing, Auto-Reroute, Offline Search & Map Rotation
           prerelease: false
           body: |
-            ## ArrivAlarm v1.2.1
+            ## ArrivAlarm v1.2.0
 
-            ### Fixed
-            - **Restored Standard OpenStreetMap as Default:** `TileSourceFactory.MAPNIK` is once again the default map (with zero inverted-color filter), while CartoDB Voyager and Dark Matter remain optional in the Map Style switcher.
-            - **Consistent APK Signing Across Releases:** All GitHub Actions builds now sign with a fixed keystore (`app/ci-preview.keystore`, or your private upload keystore when `KEYSTORE_BASE64`/`STORE_PASSWORD`/`KEY_PASSWORD` secrets are set) so future releases update cleanly in-place without "conflicting package" errors.
-            - **Unobstructed Map Controls:** Moved the Compass, Map Style, and Recenter floating buttons to the right center edge so they never get covered by the destination setup or active trip cards.
+            ### What's New
+            - **Road-Following Routing & Live Auto-Rerouting:** Shows the actual road path to follow (via OSRM, zero API key required) as soon as you pick a destination, complete with road distance, road ETA, Drive/Walk toggle, turn-by-turn guidance banner, and automatic rerouting when you stray >120 m off-route.
+            - **Two-Finger Map Rotation & Compass Reset-North:** Rotate the map freely with two fingers; tap the floating Compass button anytime to snap back to North.
+            - **Clean Map Styles (No More Inverted Colors):** Replaced the inverted-color filter with genuine **CartoDB Voyager** (default crisp daylight map), **CartoDB Dark Matter** (true dark navigation map), and **Classic OSM**, switchable with 1 tap on the map or in Settings.
+            - **100% Offline Search:** Search your Saved Stops, Recent Trips, auto-cached previous searches (Room DB v3), and direct GPS coordinates (`lat, lng`) even with no internet connection.
           files: |
-            dist/ArrivAlarm-v1.2.1.apk
+            dist/ArrivAlarm-v1.2.0.apk

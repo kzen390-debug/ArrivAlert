@@ -2,6 +2,9 @@ package com.example.data.repository
 
 import android.content.Context
 import com.example.BuildConfig
+import com.example.data.local.CachedRouteDao
+import com.example.data.local.CachedRouteEntity
+import org.json.JSONArray
 import com.example.data.model.NavigationRoute
 import com.example.data.model.RouteProfile
 import com.example.data.model.RouteStep
@@ -170,7 +173,10 @@ object RoutingMath {
     }
 }
 
-class RoutingRepository(private val context: Context) {
+class RoutingRepository(
+    private val context: Context,
+    private val cachedRouteDao: CachedRouteDao? = null
+) {
 
     suspend fun fetchRoute(
         origin: LatLng,
@@ -207,7 +213,14 @@ class RoutingRepository(private val context: Context) {
         }.getOrNull()
 
         if (osrmRoute != null) {
+            cacheRouteOffline(origin, destination, osrmRoute)
             return@withContext osrmRoute
+        }
+
+        // Offline road route lookup: replay previously downloaded road route if nearby!
+        val cachedRoad = findCachedOfflineRoute(origin, destination, profile)
+        if (cachedRoad != null) {
+            return@withContext cachedRoad
         }
 
         // Clean offline fallback: straight-line bearing estimate
@@ -229,5 +242,94 @@ class RoutingRepository(private val context: Context) {
             profile = profile,
             isOfflineFallback = true
         )
+    }
+
+    private suspend fun cacheRouteOffline(origin: LatLng, destination: LatLng, route: NavigationRoute) {
+        val dao = cachedRouteDao ?: return
+        runCatching {
+            val ptsArr = JSONArray()
+            route.points.forEach { p ->
+                ptsArr.put(JSONArray().put(p.latitude).put(p.longitude))
+            }
+            val stepsArr = JSONArray()
+            route.steps.forEach { s ->
+                stepsArr.put(
+                    JSONObject()
+                        .put("i", s.instruction)
+                        .put("r", s.roadName)
+                        .put("d", s.distanceMeters.toDouble())
+                        .put("lat", s.location.latitude)
+                        .put("lng", s.location.longitude)
+                )
+            }
+            val key = String.format(
+                Locale.US,
+                "%s_%.3f_%.3f_%.3f_%.3f",
+                route.profile.name,
+                origin.latitude,
+                origin.longitude,
+                destination.latitude,
+                destination.longitude
+            )
+            dao.upsert(
+                CachedRouteEntity(
+                    routeKey = key,
+                    originLat = origin.latitude,
+                    originLng = origin.longitude,
+                    destLat = destination.latitude,
+                    destLng = destination.longitude,
+                    profileName = route.profile.name,
+                    distanceMeters = route.distanceMeters,
+                    durationSeconds = route.durationSeconds,
+                    pointsJson = ptsArr.toString(),
+                    stepsJson = stepsArr.toString()
+                )
+            )
+            dao.trimOldEntries()
+        }
+    }
+
+    private suspend fun findCachedOfflineRoute(
+        origin: LatLng,
+        destination: LatLng,
+        profile: RouteProfile
+    ): NavigationRoute? {
+        val dao = cachedRouteDao ?: return null
+        return runCatching {
+            val candidates = dao.getByProfile(profile.name)
+            val match = candidates.firstOrNull { c ->
+                RoutingMath.haversineMeters(origin, LatLng(c.originLat, c.originLng)) < 800f &&
+                    RoutingMath.haversineMeters(destination, LatLng(c.destLat, c.destLng)) < 400f
+            } ?: return@runCatching null
+
+            val ptsArr = JSONArray(match.pointsJson)
+            val points = ArrayList<LatLng>(ptsArr.length())
+            for (i in 0 until ptsArr.length()) {
+                val p = ptsArr.getJSONArray(i)
+                points.add(LatLng(p.getDouble(0), p.getDouble(1)))
+            }
+            val stepsArr = JSONArray(match.stepsJson)
+            val steps = ArrayList<RouteStep>(stepsArr.length())
+            for (i in 0 until stepsArr.length()) {
+                val s = stepsArr.getJSONObject(i)
+                steps.add(
+                    RouteStep(
+                        instruction = s.optString("i", "Follow saved route"),
+                        roadName = s.optString("r", ""),
+                        distanceMeters = s.optDouble("d", 0.0).toFloat(),
+                        location = LatLng(s.getDouble("lat"), s.getDouble("lng"))
+                    )
+                )
+            }
+            if (points.size < 2) return@runCatching null
+            NavigationRoute(
+                points = points,
+                distanceMeters = match.distanceMeters,
+                durationSeconds = match.durationSeconds,
+                steps = steps,
+                profile = profile,
+                isOfflineFallback = false
+            )
+        }.getOrNull()
     }
 }

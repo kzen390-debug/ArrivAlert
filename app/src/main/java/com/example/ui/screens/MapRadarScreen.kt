@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MyLocation
@@ -138,6 +139,7 @@ fun MapRadarScreen(
     onRecenterLocation: () -> Unit,
     onRouteProfileChange: (RouteProfile) -> Unit,
     onCycleMapStyle: () -> Unit,
+    onDownloadOfflineArea: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     modifier: Modifier = Modifier
@@ -341,8 +343,8 @@ fun MapRadarScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.End,
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 14.dp)
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = if (isExpandedScreen) 24.dp else 18.dp)
             ) {
                 if (preferences.mapProvider == MapProvider.OPEN_STREET_MAP && abs(osmMapOrientation) > 2f) {
                     SmallFloatingActionButton(
@@ -361,6 +363,19 @@ fun MapRadarScreen(
                 }
 
                 if (preferences.mapProvider == MapProvider.OPEN_STREET_MAP) {
+                    SmallFloatingActionButton(
+                        onClick = onDownloadOfflineArea,
+                        shape = CircleShape,
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                        contentColor = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.testTag("download_offline_area_fab")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.DownloadForOffline,
+                            contentDescription = "Download area for offline use"
+                        )
+                    }
+
                     SmallFloatingActionButton(
                         onClick = onCycleMapStyle,
                         shape = CircleShape,

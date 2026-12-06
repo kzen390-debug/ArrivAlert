@@ -242,6 +242,7 @@ class MainViewModel(
                 _predictions.value = emptyList()
                 _cameraFocusEvent.tryEmit(LatLng(target.latitude, target.longitude))
                 recalculateRoute(_userLocation.value, target)
+                autoCacheAreaOffline(LatLng(target.latitude, target.longitude))
             }.onFailure { error ->
                 _snackbarMessage.tryEmit(error.localizedMessage ?: "Could not load place details")
             }
@@ -261,6 +262,7 @@ class MainViewModel(
             _predictions.value = emptyList()
             _isResolvingPin.value = false
             recalculateRoute(_userLocation.value, target)
+            autoCacheAreaOffline(latLng)
         }
     }
 
@@ -466,6 +468,9 @@ class MainViewModel(
             _cameraFocusEvent.tryEmit(latLng)
         }
         val target = _selectedTarget.value
+        if (previous == null) {
+            autoCacheAreaOffline(latLng)
+        }
         if (target != null && (previous == null || _activeRoute.value == null)) {
             recalculateRoute(latLng, target)
         }
@@ -577,6 +582,43 @@ class MainViewModel(
 
     fun setOsmMapStyle(style: OsmMapStyle) {
         viewModelScope.launch { container.preferencesRepository.setOsmMapStyle(style) }
+    }
+
+    private fun autoCacheAreaOffline(center: LatLng) {
+        if (!container.placesAndGeocodingRepository.isNetworkAvailable()) return
+        viewModelScope.launch {
+            container.offlineMapCacheManager.predownloadAreaTiles(
+                center = center,
+                radiusKm = 2.5,
+                minZoom = 13,
+                maxZoom = 15,
+                force = false
+            )
+        }
+    }
+
+    fun downloadCurrentAreaOffline() {
+        val center = _selectedTarget.value?.let { LatLng(it.latitude, it.longitude) } ?: _userLocation.value
+        if (center == null) {
+            _snackbarMessage.tryEmit("Wait for GPS or pick a location on the map first.")
+            return
+        }
+        if (!container.placesAndGeocodingRepository.isNetworkAvailable()) {
+            val mb = String.format(java.util.Locale.US, "%.1f MB", container.offlineMapCacheManager.getCacheSizeMb())
+            _snackbarMessage.tryEmit("Offline mode active ($mb of map tiles cached locally).")
+            return
+        }
+        viewModelScope.launch {
+            _snackbarMessage.tryEmit("Downloading area map tiles for offline use…")
+            val count = container.offlineMapCacheManager.predownloadAreaTiles(
+                center = center,
+                radiusKm = 4.0,
+                minZoom = 12,
+                maxZoom = 16,
+                force = true
+            )
+            _snackbarMessage.tryEmit("Queued ~$count offline map tiles around this area.")
+        }
     }
 
     fun cycleOsmMapStyle() {

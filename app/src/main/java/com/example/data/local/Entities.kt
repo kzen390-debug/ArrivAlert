@@ -56,3 +56,18 @@ data class CachedPlaceEntity(
     val longitude: Double,
     val cachedAtMillis: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "cached_routes")
+data class CachedRouteEntity(
+    @PrimaryKey val routeKey: String,
+    val originLat: Double,
+    val originLng: Double,
+    val destLat: Double,
+    val destLng: Double,
+    val profileName: String,
+    val distanceMeters: Float,
+    val durationSeconds: Long,
+    val pointsJson: String,
+    val stepsJson: String,
+    val cachedAtMillis: Long = System.currentTimeMillis()
+)

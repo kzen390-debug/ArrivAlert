@@ -12,8 +12,8 @@ interface SavedDestinationDao {
     @Query("SELECT * FROM saved_destinations ORDER BY isPinned DESC, lastUsedAtMillis DESC")
     fun observeAll(): Flow<List<SavedDestinationEntity>>
 
-    @Query("SELECT * FROM saved_destinations WHERE name LIKE '%' || :query || '%' OR address LIKE '%' || :query || '%' ORDER BY isPinned DESC, lastUsedAtMillis DESC LIMIT 10")
-    suspend fun searchOffline(query: String): List<SavedDestinationEntity>
+    @Query("SELECT * FROM saved_destinations ORDER BY isPinned DESC, lastUsedAtMillis DESC")
+    suspend fun getAll(): List<SavedDestinationEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: SavedDestinationEntity): Long
@@ -33,8 +33,8 @@ interface TripAlarmLogDao {
     @Query("SELECT * FROM trip_alarm_logs ORDER BY completedAtMillis DESC LIMIT 100")
     fun observeRecentLogs(): Flow<List<TripAlarmLogEntity>>
 
-    @Query("SELECT * FROM trip_alarm_logs WHERE destinationName LIKE '%' || :query || '%' OR address LIKE '%' || :query || '%' ORDER BY completedAtMillis DESC LIMIT 8")
-    suspend fun searchOffline(query: String): List<TripAlarmLogEntity>
+    @Query("SELECT * FROM trip_alarm_logs ORDER BY completedAtMillis DESC LIMIT 100")
+    suspend fun getRecentLogs(): List<TripAlarmLogEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(log: TripAlarmLogEntity): Long
@@ -69,12 +69,27 @@ interface ScheduledTripDao {
 
 @Dao
 interface CachedPlaceDao {
-    @Query("SELECT * FROM cached_places WHERE name LIKE '%' || :query || '%' OR address LIKE '%' || :query || '%' ORDER BY cachedAtMillis DESC LIMIT 12")
-    suspend fun searchOffline(query: String): List<CachedPlaceEntity>
+    @Query("SELECT * FROM cached_places ORDER BY cachedAtMillis DESC LIMIT 2000")
+    suspend fun getAllCached(): List<CachedPlaceEntity>
+
+    @Query("SELECT COUNT(*) FROM cached_places")
+    suspend fun count(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(places: List<CachedPlaceEntity>)
 
-    @Query("DELETE FROM cached_places WHERE placeKey NOT IN (SELECT placeKey FROM cached_places ORDER BY cachedAtMillis DESC LIMIT 250)")
+    @Query("DELETE FROM cached_places WHERE placeKey NOT IN (SELECT placeKey FROM cached_places ORDER BY cachedAtMillis DESC LIMIT 2000)")
+    suspend fun trimOldEntries()
+}
+
+@Dao
+interface CachedRouteDao {
+    @Query("SELECT * FROM cached_routes WHERE profileName = :profileName ORDER BY cachedAtMillis DESC LIMIT 50")
+    suspend fun getByProfile(profileName: String): List<CachedRouteEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(route: CachedRouteEntity)
+
+    @Query("DELETE FROM cached_routes WHERE routeKey NOT IN (SELECT routeKey FROM cached_routes ORDER BY cachedAtMillis DESC LIMIT 50)")
     suspend fun trimOldEntries()
 }

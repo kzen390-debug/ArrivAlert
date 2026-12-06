@@ -7,12 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class RoutingAndOfflineSearchTest {
 
     @Test
@@ -81,5 +76,40 @@ class RoutingAndOfflineSearchTest {
         assertEquals(2, route.steps.size)
         assertEquals("Head along National Highway", route.steps[0].instruction)
         assertEquals("Turn right onto Rizal Street", route.steps[1].instruction)
+    }
+
+    @Test
+    fun `fuzzy matcher resolves typos like sti college lalibo to STI College Kalibo`() {
+        val score = FuzzyPlaceMatcher.score(
+            query = "sti college lalibo",
+            name = "STI College Kalibo",
+            address = "Kalibo, Aklan, Philippines"
+        )
+        assertTrue("Expected positive fuzzy score, got $score", score > 100)
+    }
+
+    @Test
+    fun `photon geojson parser extracts POI name and address`() {
+        val photonJson = """
+        {
+          "features": [
+            {
+              "geometry": { "coordinates": [122.3649, 11.7061] },
+              "properties": {
+                "osm_id": 123456,
+                "name": "STI College Kalibo",
+                "street": "Roxas Avenue",
+                "city": "Kalibo",
+                "state": "Aklan",
+                "country": "Philippines"
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+        val results = FuzzyPlaceMatcher.parsePhotonResponse(photonJson)
+        assertEquals(1, results.size)
+        assertEquals("STI College Kalibo", results[0].first.name)
+        assertTrue(results[0].first.address.contains("Kalibo"))
     }
 }

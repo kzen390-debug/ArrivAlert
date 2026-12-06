@@ -399,6 +399,7 @@ fun ArrivAlarmApp(
                         },
                         onRouteProfileChange = viewModel::setRouteProfile,
                         onCycleMapStyle = viewModel::cycleOsmMapStyle,
+                        onDownloadOfflineArea = viewModel::downloadCurrentAreaOffline,
                         onRequestLocationPermission = requestLocationAction,
                         onRequestNotificationPermission = requestNotificationAction
                     )

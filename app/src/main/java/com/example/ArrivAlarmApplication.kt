@@ -6,6 +6,7 @@ import com.example.alarm.AlarmMediaController
 import com.example.data.local.ArrivAlarmDatabase
 import com.example.data.local.PreferencesRepository
 import com.example.data.repository.DestinationRepository
+import com.example.data.repository.OfflineMapCacheManager
 import com.example.data.repository.PlacesAndGeocodingRepository
 import com.example.data.repository.RoutingRepository
 import com.example.data.repository.ScheduleRepository
@@ -27,13 +28,17 @@ class ArrivAlarmApplication : Application() {
     private fun configureOsmdroidOnce() {
         runCatching {
             val prefs = getSharedPreferences("osmdroid_prefs", Context.MODE_PRIVATE)
-            val baseDir = File(cacheDir, "osmdroid").apply { mkdirs() }
+            // Use persistent filesDir so Android does not wipe downloaded offline map tiles
+            val baseDir = File(filesDir, "osmdroid").apply { mkdirs() }
             val tileCacheDir = File(baseDir, "tiles").apply { mkdirs() }
             Configuration.getInstance().apply {
                 load(applicationContext, prefs)
                 userAgentValue = "ArrivAlarm/${BuildConfig.VERSION_NAME} ($packageName)"
                 osmdroidBasePath = baseDir
                 osmdroidTileCache = tileCacheDir
+                tileFileSystemCacheMaxBytes = 500L * 1024L * 1024L
+                tileFileSystemCacheTrimBytes = 400L * 1024L * 1024L
+                expirationExtendedDuration = 90L * 24L * 60L * 60L * 1000L
                 isDebugMode = false
                 isDebugTileProviders = false
                 isDebugMapView = false
@@ -70,6 +75,10 @@ class AppContainer(application: Application) {
         )
     }
 
+    val offlineMapCacheManager: OfflineMapCacheManager by lazy {
+        OfflineMapCacheManager(application)
+    }
+
     val placesAndGeocodingRepository: PlacesAndGeocodingRepository by lazy {
         PlacesAndGeocodingRepository(
             context = application,
@@ -80,7 +89,10 @@ class AppContainer(application: Application) {
     }
 
     val routingRepository: RoutingRepository by lazy {
-        RoutingRepository(application)
+        RoutingRepository(
+            context = application,
+            cachedRouteDao = database.cachedRouteDao()
+        )
     }
 
     val alarmMediaController: AlarmMediaController by lazy {

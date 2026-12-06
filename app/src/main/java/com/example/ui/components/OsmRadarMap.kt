@@ -135,7 +135,7 @@ fun OsmRadarMap(
     val mapView = remember {
         ensureOsmdroidConfigured(context)
         MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
+            setTileSource(CARTO_VOYAGER_TILE_SOURCE)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             isTilesScaledToDpi = true
@@ -424,7 +424,7 @@ private fun ensureOsmdroidConfigured(context: Context) {
         val config = Configuration.getInstance()
         if (config.osmdroidTileCache == null || config.userAgentValue.isNullOrBlank()) {
             val prefs = appCtx.getSharedPreferences("osmdroid_prefs", Context.MODE_PRIVATE)
-            val baseDir = File(appCtx.cacheDir, "osmdroid").apply { mkdirs() }
+            val baseDir = File(appCtx.filesDir, "osmdroid").apply { mkdirs() }
             val tileCacheDir = File(baseDir, "tiles").apply { mkdirs() }
             config.load(appCtx, prefs)
             config.userAgentValue = "ArrivAlarm/${BuildConfig.VERSION_NAME} (${appCtx.packageName})"
