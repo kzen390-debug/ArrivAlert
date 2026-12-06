@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 object MapRoute
 
 @Serializable
+object SchedulesRoute
+
+@Serializable
 object SavedRoute
 
 @Serializable

@@ -3,6 +3,7 @@
 
     <!-- Navigation -->
     <string name="nav_map">Map</string>
+    <string name="nav_schedules">Schedules</string>
     <string name="nav_saved">Saved</string>
     <string name="nav_settings">Settings</string>
 
@@ -15,8 +16,8 @@
     <string name="dropped_pin">Dropped Pin</string>
 
     <!-- API Key Setup -->
-    <string name="api_key_missing_title">Google Maps API Key Required</string>
-    <string name="api_key_missing_body">Add MAPS_API_KEY (with Maps SDK for Android and Places API (New) enabled) in the AI Studio Secrets panel so live map tiles and place search can load.</string>
+    <string name="api_key_missing_title">Google Maps API Key Not Configured</string>
+    <string name="api_key_missing_body">Switch to OpenStreetMap in Settings for free maps without an API key, or configure MAPS_API_KEY in your local .env build file.</string>
 
     <!-- Permissions -->
     <string name="permission_location_title">Location Access Needed</string>
@@ -46,6 +47,16 @@
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
 
+    <!-- Schedules -->
+    <string name="schedules_title">Trip Schedules</string>
+    <string name="schedules_subtitle">Automatically arm arrival alarms before you leave</string>
+    <string name="schedule_add">New Schedule</string>
+    <string name="schedule_empty_title">No Scheduled Trips Yet</string>
+    <string name="schedule_empty_body">Schedule recurring commutes or one-time trips so ArrivAlarm automatically starts tracking when it is time to go.</string>
+    <string name="schedule_trip_action">Schedule</string>
+    <string name="notif_schedule_channel_name">Scheduled Trip Reminders</string>
+    <string name="notif_schedule_channel_desc">Alerts and auto-arm triggers for your scheduled departures</string>
+
     <!-- Saved & History -->
     <string name="tab_saved_stops">Saved Stops</string>
     <string name="tab_arrival_log">Arrival Log</string>
@@ -61,7 +72,7 @@
     <string name="delete_stop">Delete stop</string>
 
     <!-- Settings -->
-    <string name="settings_title">Alarm Preferences</string>
+    <string name="settings_title">Settings</string>
     <string name="settings_default_radius">Default Alert Radius</string>
     <string name="settings_ringtone">Alarm Ringtone</string>
     <string name="settings_ringtone_default">System Default Alarm</string>
@@ -75,8 +86,8 @@
     <string name="settings_accuracy_buffer_desc">Account for minor indoor/tunnel GPS drift near your stop</string>
     <string name="settings_snooze_duration">Snooze Duration</string>
     <string name="settings_theme">Appearance</string>
-    <string name="settings_permissions_header">System Permissions</string>
-    <string name="perm_status_granted">Granted</string>
+    <string name="settings_permissions_header">System Reliability &amp; Permissions</string>
+    <string name="perm_status_granted">Active</string>
     <string name="perm_status_missing">Action Needed</string>
 
     <!-- Notification & Wake-up Alarm Screen -->
@@ -105,5 +116,5 @@
     <string name="settings_battery_efficient">Battery-Efficient GPS</string>
     <string name="settings_battery_efficient_desc">Far (&gt;5 km): 60s • Mid: 20s • Approach (≤1.5 km): 4s</string>
     <string name="settings_map_provider">Map Engine</string>
-    <string name="settings_map_provider_desc">OpenStreetMap works free without a Google Cloud Billing account</string>
+    <string name="settings_map_provider_desc">OpenStreetMap works free without any API key</string>
 </resources>

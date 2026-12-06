@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.os.Build
+import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
@@ -14,6 +16,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
 import com.example.data.local.SavedDestinationEntity
+import com.example.data.local.ScheduledTripEntity
 import com.example.data.local.TripAlarmLogEntity
 import com.example.data.model.ActiveTripState
 import com.example.data.model.AlarmPreferences
@@ -52,6 +55,13 @@ class MainViewModel(
 
     val savedDestinations: StateFlow<List<SavedDestinationEntity>> =
         container.destinationRepository.savedDestinations.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    val scheduledTrips: StateFlow<List<ScheduledTripEntity>> =
+        container.scheduleRepository.scheduledTrips.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
@@ -191,7 +201,7 @@ class MainViewModel(
                 defaultRadiusMeters = target.radiusMeters
             )
             _selectedTarget.value = target.copy(name = label, savedDestinationId = id)
-            _snackbarMessage.tryEmit("Saved \"$label\" to your stops")
+            _snackbarMessage.tryEmit("Saved "$label" to your stops")
         }
     }
 
@@ -227,6 +237,41 @@ class MainViewModel(
         _selectedTarget.value = target
         _cameraFocusEvent.tryEmit(LatLng(entity.latitude, entity.longitude))
         armTargetInternal(context, target)
+    }
+
+    fun armScheduledTrip(context: Context, schedule: ScheduledTripEntity) {
+        val target = DestinationTarget(
+            name = schedule.destinationName,
+            address = schedule.address,
+            latitude = schedule.latitude,
+            longitude = schedule.longitude,
+            radiusMeters = schedule.radiusMeters,
+            savedDestinationId = schedule.savedDestinationId
+        )
+        _selectedTarget.value = target
+        _cameraFocusEvent.tryEmit(LatLng(schedule.latitude, schedule.longitude))
+        armTargetInternal(context, target)
+    }
+
+    fun saveScheduledTrip(entity: ScheduledTripEntity) {
+        viewModelScope.launch {
+            container.scheduleRepository.saveSchedule(entity)
+            val label = entity.label.ifBlank { entity.destinationName }
+            _snackbarMessage.tryEmit("Scheduled "$label"")
+        }
+    }
+
+    fun toggleScheduledTrip(id: Long, enabled: Boolean) {
+        viewModelScope.launch {
+            container.scheduleRepository.setEnabled(id, enabled)
+        }
+    }
+
+    fun deleteScheduledTrip(id: Long) {
+        viewModelScope.launch {
+            container.scheduleRepository.deleteSchedule(id)
+            _snackbarMessage.tryEmit("Schedule removed")
+        }
     }
 
     private fun armTargetInternal(context: Context, target: DestinationTarget) {
@@ -364,6 +409,26 @@ class MainViewModel(
             Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
         return fine || coarse
+    }
+
+    fun hasBackgroundLocationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_BACKGROUND_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            hasLocationPermission(context)
+        }
+    }
+
+    fun canScheduleExactAlarms(): Boolean {
+        return container.tripScheduleManager.canScheduleExactAlarms()
+    }
+
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
     fun setDefaultRadiusMeters(radius: Int) {

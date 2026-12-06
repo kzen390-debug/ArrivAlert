@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -34,4 +35,28 @@ interface TripAlarmLogDao {
 
     @Query("DELETE FROM trip_alarm_logs")
     suspend fun clearAll()
+}
+
+@Dao
+interface ScheduledTripDao {
+    @Query("SELECT * FROM scheduled_trips ORDER BY isEnabled DESC, hourOfDay ASC, minute ASC")
+    fun observeAll(): Flow<List<ScheduledTripEntity>>
+
+    @Query("SELECT * FROM scheduled_trips WHERE isEnabled = 1")
+    suspend fun getAllEnabled(): List<ScheduledTripEntity>
+
+    @Query("SELECT * FROM scheduled_trips WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): ScheduledTripEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: ScheduledTripEntity): Long
+
+    @Update
+    suspend fun update(entity: ScheduledTripEntity)
+
+    @Query("UPDATE scheduled_trips SET isEnabled = :isEnabled WHERE id = :id")
+    suspend fun setEnabled(id: Long, isEnabled: Boolean)
+
+    @Query("DELETE FROM scheduled_trips WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }

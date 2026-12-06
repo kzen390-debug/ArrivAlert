@@ -28,3 +28,21 @@ data class TripAlarmLogEntity(
     val completedAtMillis: Long,
     val outcome: String
 )
+
+@Entity(tableName = "scheduled_trips")
+data class ScheduledTripEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val label: String,
+    val destinationName: String,
+    val address: String,
+    val latitude: Double,
+    val longitude: Double,
+    val radiusMeters: Int,
+    val hourOfDay: Int,
+    val minute: Int,
+    val daysOfWeekBitmask: Int,
+    val autoArmTracking: Boolean = true,
+    val isEnabled: Boolean = true,
+    val savedDestinationId: Long? = null,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)

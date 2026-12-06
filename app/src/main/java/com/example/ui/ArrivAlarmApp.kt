@@ -15,19 +15,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -42,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -57,12 +57,20 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
+import com.example.data.local.SavedDestinationEntity
+import com.example.ui.components.GlassBottomNavigationBar
+import com.example.ui.components.GlassNavItem
 import com.example.ui.navigation.MapRoute
 import com.example.ui.navigation.SavedRoute
+import com.example.ui.navigation.SchedulesRoute
 import com.example.ui.navigation.SettingsRoute
 import com.example.ui.screens.MapRadarScreen
 import com.example.ui.screens.SavedDestinationsScreen
+import com.example.ui.screens.SchedulesScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.openAppDetailsSettings
+import com.example.ui.screens.openBatteryOptimizationSettings
+import com.example.ui.screens.openExactAlarmSettings
 
 private data class NavTabItem<T : Any>(
     val route: T,
@@ -83,6 +91,7 @@ fun ArrivAlarmApp(
 
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val savedDestinations by viewModel.savedDestinations.collectAsStateWithLifecycle()
+    val scheduledTrips by viewModel.scheduledTrips.collectAsStateWithLifecycle()
     val tripLogs by viewModel.tripLogs.collectAsStateWithLifecycle()
     val tripState by viewModel.tripState.collectAsStateWithLifecycle()
     val selectedTarget by viewModel.selectedTarget.collectAsStateWithLifecycle()
@@ -93,8 +102,13 @@ fun ArrivAlarmApp(
     val userLocation by viewModel.userLocation.collectAsStateWithLifecycle()
     val isPreviewPlaying by viewModel.isPreviewPlaying.collectAsStateWithLifecycle()
 
+    var preselectedStopForSchedule by remember { mutableStateOf<SavedDestinationEntity?>(null) }
+
     var hasLocationPermission by remember {
         mutableStateOf(viewModel.hasLocationPermission(context))
+    }
+    var hasBackgroundLocationPermission by remember {
+        mutableStateOf(viewModel.hasBackgroundLocationPermission(context))
     }
     var hasNotificationPermission by remember {
         mutableStateOf(checkNotificationPermission(context))
@@ -102,12 +116,21 @@ fun ArrivAlarmApp(
     var canUseFullScreenIntent by remember {
         mutableStateOf(checkFullScreenIntentPermission(context))
     }
+    var canScheduleExactAlarms by remember {
+        mutableStateOf(viewModel.canScheduleExactAlarms())
+    }
+    var isIgnoringBatteryOptimizations by remember {
+        mutableStateOf(viewModel.isIgnoringBatteryOptimizations(context))
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         val locGranted = viewModel.hasLocationPermission(context)
         hasLocationPermission = locGranted
+        hasBackgroundLocationPermission = viewModel.hasBackgroundLocationPermission(context)
         hasNotificationPermission = checkNotificationPermission(context)
         canUseFullScreenIntent = checkFullScreenIntentPermission(context)
+        canScheduleExactAlarms = viewModel.canScheduleExactAlarms()
+        isIgnoringBatteryOptimizations = viewModel.isIgnoringBatteryOptimizations(context)
         if (locGranted) {
             viewModel.refreshUserLocation(context)
         }
@@ -121,6 +144,15 @@ fun ArrivAlarmApp(
         hasLocationPermission = granted
         if (granted) {
             viewModel.refreshUserLocation(context, centerCamera = true)
+        }
+    }
+
+    val backgroundLocationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasBackgroundLocationPermission = granted
+        if (!granted) {
+            openAppDetailsSettings(context)
         }
     }
 
@@ -185,6 +217,16 @@ fun ArrivAlarmApp(
         }
     }
 
+    val requestBackgroundLocationAction: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }.onFailure {
+                openAppDetailsSettings(context)
+            }
+        }
+    }
+
     val requestNotificationAction: () -> Unit = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching {
@@ -220,6 +262,13 @@ fun ArrivAlarmApp(
             testTag = "nav_map_tab"
         ),
         NavTabItem(
+            route = SchedulesRoute,
+            labelRes = R.string.nav_schedules,
+            selectedIcon = Icons.Filled.Schedule,
+            unselectedIcon = Icons.Outlined.Schedule,
+            testTag = "nav_schedules_tab"
+        ),
+        NavTabItem(
             route = SavedRoute,
             labelRes = R.string.nav_saved,
             selectedIcon = Icons.Filled.Bookmarks,
@@ -250,30 +299,24 @@ fun ArrivAlarmApp(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (!isExpanded) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    windowInsets = WindowInsets.navigationBars
-                ) {
-                    tabs.forEach { tab ->
+                GlassBottomNavigationBar(
+                    items = tabs.map { tab ->
                         val selected = currentDestination?.hasRoute(tab.route::class) == true
-                        NavigationBarItem(
+                        GlassNavItem(
+                            label = stringResource(tab.labelRes),
+                            selectedIcon = tab.selectedIcon,
+                            unselectedIcon = tab.unselectedIcon,
                             selected = selected,
-                            onClick = { navigateToTab(tab.route) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = stringResource(tab.labelRes)
-                                )
-                            },
-                            label = { Text(text = stringResource(tab.labelRes)) },
-                            modifier = Modifier.testTag(tab.testTag)
+                            testTag = tab.testTag,
+                            onClick = { navigateToTab(tab.route) }
                         )
                     }
-                }
+                )
             }
         }
     ) { innerPadding ->
@@ -284,7 +327,7 @@ fun ArrivAlarmApp(
                 .consumeWindowInsets(innerPadding)
         ) {
             if (isExpanded) {
-                NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                NavigationRail(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)) {
                     tabs.forEach { tab ->
                         val selected = currentDestination?.hasRoute(tab.route::class) == true
                         NavigationRailItem(
@@ -351,6 +394,31 @@ fun ArrivAlarmApp(
                     )
                 }
 
+                composable<SchedulesRoute> {
+                    SchedulesScreen(
+                        schedules = scheduledTrips,
+                        savedStops = savedDestinations,
+                        selectedMapTarget = selectedTarget,
+                        defaultRadiusMeters = preferences.defaultRadiusMeters,
+                        canScheduleExactAlarms = canScheduleExactAlarms,
+                        preselectedStopForNewSchedule = preselectedStopForSchedule,
+                        onClearPreselectedStop = { preselectedStopForSchedule = null },
+                        onSaveSchedule = viewModel::saveScheduledTrip,
+                        onToggleSchedule = viewModel::toggleScheduledTrip,
+                        onDeleteSchedule = viewModel::deleteScheduledTrip,
+                        onArmNow = { schedule ->
+                            if (!hasLocationPermission) {
+                                requestLocationAction()
+                            } else {
+                                viewModel.armScheduledTrip(context, schedule)
+                                navigateToTab(MapRoute)
+                            }
+                        },
+                        onOpenExactAlarmSettings = { openExactAlarmSettings(context) },
+                        onNavigateToMap = { navigateToTab(MapRoute) }
+                    )
+                }
+
                 composable<SavedRoute> {
                     SavedDestinationsScreen(
                         savedStops = savedDestinations,
@@ -367,6 +435,10 @@ fun ArrivAlarmApp(
                                 navigateToTab(MapRoute)
                             }
                         },
+                        onScheduleStop = { stop ->
+                            preselectedStopForSchedule = stop
+                            navigateToTab(SchedulesRoute)
+                        },
                         onTogglePin = viewModel::togglePinDestination,
                         onDeleteStop = viewModel::deleteDestination,
                         onClearHistory = viewModel::clearTripHistory
@@ -378,8 +450,11 @@ fun ArrivAlarmApp(
                         preferences = preferences,
                         isPreviewPlaying = isPreviewPlaying,
                         hasLocationPermission = hasLocationPermission,
+                        hasBackgroundLocationPermission = hasBackgroundLocationPermission,
                         hasNotificationPermission = hasNotificationPermission,
                         canUseFullScreenIntent = canUseFullScreenIntent,
+                        canScheduleExactAlarms = canScheduleExactAlarms,
+                        isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
                         onDefaultRadiusChange = viewModel::setDefaultRadiusMeters,
                         onPickSystemRingtone = launchRingtonePicker,
                         onPickCustomAudioFile = {
@@ -403,7 +478,10 @@ fun ArrivAlarmApp(
                         onThemeModeChange = viewModel::setThemeMode,
                         onMapProviderChange = viewModel::setMapProvider,
                         onRequestLocationPermission = requestLocationAction,
-                        onRequestNotificationPermission = requestNotificationAction
+                        onRequestBackgroundLocationPermission = requestBackgroundLocationAction,
+                        onRequestNotificationPermission = requestNotificationAction,
+                        onOpenExactAlarmSettings = { openExactAlarmSettings(context) },
+                        onOpenBatteryOptimizationSettings = { openBatteryOptimizationSettings(context) }
                     )
                 }
             }
