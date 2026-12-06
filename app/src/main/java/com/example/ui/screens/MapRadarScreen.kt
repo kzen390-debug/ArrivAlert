@@ -338,79 +338,6 @@ fun MapRadarScreen(
                 }
             }
 
-            // Right-side Glass Map Controls: Compass (when rotated) + Map Style Switcher + Recenter
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.End,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = if (isExpandedScreen) 24.dp else 18.dp)
-            ) {
-                if (preferences.mapProvider == MapProvider.OPEN_STREET_MAP && abs(osmMapOrientation) > 2f) {
-                    SmallFloatingActionButton(
-                        onClick = { resetNorthTrigger++ },
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
-                        contentColor = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.testTag("compass_reset_north_fab")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Explore,
-                            contentDescription = "Reset map to North",
-                            modifier = Modifier.rotate(osmMapOrientation)
-                        )
-                    }
-                }
-
-                if (preferences.mapProvider == MapProvider.OPEN_STREET_MAP) {
-                    SmallFloatingActionButton(
-                        onClick = onDownloadOfflineArea,
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
-                        contentColor = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.testTag("download_offline_area_fab")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.DownloadForOffline,
-                            contentDescription = "Download area for offline use"
-                        )
-                    }
-
-                    SmallFloatingActionButton(
-                        onClick = onCycleMapStyle,
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.testTag("cycle_map_style_fab")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Layers,
-                            contentDescription = "Switch map style"
-                        )
-                    }
-                }
-
-                FloatingActionButton(
-                    onClick = {
-                        if (hasLocationPermission) {
-                            onRecenterLocation()
-                        } else {
-                            onRequestLocationPermission()
-                        }
-                    },
-                    shape = CircleShape,
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .size(52.dp)
-                        .testTag("recenter_location_fab")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.MyLocation,
-                        contentDescription = stringResource(R.string.recenter_location)
-                    )
-                }
-            }
         }
     }
 
@@ -496,6 +423,68 @@ fun MapRadarScreen(
                     body = stringResource(R.string.permission_fullscreen_body),
                     buttonText = stringResource(R.string.open_settings),
                     onActionClick = { openFullScreenIntentSettings(context) }
+                )
+            }
+        }
+    }
+
+    val mapActionButtons: @Composable () -> Unit = {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.End,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp)
+        ) {
+            if (preferences.mapProvider == MapProvider.OPEN_STREET_MAP && abs(osmMapOrientation) > 2f) {
+                SmallFloatingActionButton(
+                    onClick = { resetNorthTrigger++ },
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                    contentColor = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.testTag("compass_reset_north_fab")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Explore,
+                        contentDescription = "Reset map to North",
+                        modifier = Modifier.rotate(osmMapOrientation)
+                    )
+                }
+            }
+
+            if (preferences.mapProvider == MapProvider.OPEN_STREET_MAP) {
+                SmallFloatingActionButton(
+                    onClick = onCycleMapStyle,
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("cycle_map_style_fab")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Layers,
+                        contentDescription = "Switch map style"
+                    )
+                }
+            }
+
+            FloatingActionButton(
+                onClick = {
+                    if (hasLocationPermission) {
+                        onRecenterLocation()
+                    } else {
+                        onRequestLocationPermission()
+                    }
+                },
+                shape = CircleShape,
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                contentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .size(52.dp)
+                    .testTag("recenter_location_fab")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.MyLocation,
+                    contentDescription = stringResource(R.string.recenter_location)
                 )
             }
         }
@@ -597,7 +586,10 @@ fun MapRadarScreen(
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 topOverlaysContent()
-                bottomPanelContent()
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    mapActionButtons()
+                    bottomPanelContent()
+                }
             }
         }
     }

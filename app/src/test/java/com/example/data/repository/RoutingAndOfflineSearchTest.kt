@@ -117,4 +117,26 @@ class RoutingAndOfflineSearchTest {
         assertEquals("STI College Kalibo", results[0].first.name)
         assertTrue(results[0].first.address.contains("Kalibo"))
     }
+
+    @Test
+    fun `arcgis geocoder parser extracts building name and address`() {
+        val arcgisJson = """
+        {
+          "candidates": [
+            {
+              "address": "STI College Kalibo, Capitol Site, Kalibo, Aklan",
+              "location": { "x": 122.3649, "y": 11.7061 },
+              "attributes": {
+                "PlaceName": "STI College Kalibo",
+                "Place_addr": "Capitol Site, Estancia, Kalibo, Aklan, Philippines"
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+        val parsed = FuzzyPlaceMatcher.parseArcGisResponse(arcgisJson)
+        assertEquals(1, parsed.size)
+        assertEquals("STI College Kalibo", parsed[0].first.name)
+        assertTrue(parsed[0].first.address.contains("Kalibo"))
+    }
 }

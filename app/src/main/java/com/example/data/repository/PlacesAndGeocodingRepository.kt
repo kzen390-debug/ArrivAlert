@@ -96,7 +96,7 @@ object FuzzyPlaceMatcher {
             }
         }
 
-        val requiredMatches = if (qTokens.size <= 2) qTokens.size else (qTokens.size - 1)
+        val requiredMatches = qTokens.size
         return if (matchedCount >= requiredMatches && matchedCount > 0) {
             tokenScore + (matchedCount * 40)
         } else {
@@ -160,6 +160,41 @@ object FuzzyPlaceMatcher {
                 longitude = lon,
                 radiusMeters = 500
             ) to "photon_${osmId}_$i"
+        }
+        return out
+    }
+
+    fun parseArcGisResponse(jsonText: String): List<Pair<DestinationTarget, String>> {
+        val root = JSONObject(jsonText)
+        val candidates = root.optJSONArray("candidates") ?: return emptyList()
+        val out = mutableListOf<Pair<DestinationTarget, String>>()
+        for (i in 0 until candidates.length()) {
+            val c = candidates.optJSONObject(i) ?: continue
+            val loc = c.optJSONObject("location") ?: continue
+            val lat = loc.optDouble("y", Double.NaN)
+            val lon = loc.optDouble("x", Double.NaN)
+            if (lat.isNaN() || lon.isNaN()) continue
+
+            val attrs = c.optJSONObject("attributes")
+            val placeName = attrs?.optString("PlaceName", "")?.trim().orEmpty()
+            val placeAddr = attrs?.optString("Place_addr", "")?.trim().orEmpty()
+            val fallbackAddr = c.optString("address", "").trim()
+
+            val primary = placeName.ifBlank {
+                fallbackAddr.substringBefore(",").trim().ifBlank { fallbackAddr }
+            }
+            if (primary.isBlank()) continue
+            val secondary = placeAddr.ifBlank { fallbackAddr }.ifBlank {
+                String.format(Locale.US, "%.5f, %.5f", lat, lon)
+            }
+            val key = "arcgis_${primary.lowercase(Locale.US).hashCode()}_${String.format(Locale.US, "%.4f_%.4f", lat, lon)}"
+            out += DestinationTarget(
+                name = primary,
+                address = secondary,
+                latitude = lat,
+                longitude = lon,
+                radiusMeters = 500
+            ) to key
         }
         return out
     }
@@ -244,17 +279,26 @@ class PlacesAndGeocodingRepository(
             seenKeys += label.lowercase(Locale.US)
         }
 
-        // 2. Fuzzy offline search across Saved Stops, Cached Places & Recent Trips
-        val localMatches = searchLocalOfflineFuzzy(trimmed)
-        localMatches.forEach { item ->
+        val online = isNetworkAvailable()
+
+        // 2. Saved stops always appear immediately if they match all query tokens
+        val savedMatches = searchSavedStopsFuzzy(trimmed)
+        savedMatches.forEach { item ->
             val dedup = item.primaryText.lowercase(Locale.US)
             if (seenKeys.add(dedup)) {
                 combined += item
             }
         }
 
-        // 3. If offline, return fuzzy local matches cleanly
-        if (!isNetworkAvailable()) {
+        // 3. If offline, search cached places & trip logs with fuzzy matching
+        if (!online) {
+            val offlineCached = searchOfflineCacheAndLogsFuzzy(trimmed)
+            offlineCached.forEach { item ->
+                val dedup = item.primaryText.lowercase(Locale.US)
+                if (seenKeys.add(dedup)) {
+                    combined += item
+                }
+            }
             return@withContext Result.success(combined)
         }
 
@@ -292,20 +336,15 @@ class PlacesAndGeocodingRepository(
         }
 
         if (onlineResults.isEmpty()) {
-            // Photon is far better for POIs (schools, colleges, malls, landmarks) and typo tolerance
+            // 1. ArcGIS World Geocoder (free, rich Philippines & global buildings/schools/malls/POIs, proximity-biased)
+            onlineResults += arcGisSearch(trimmed, biasLocation)
+
+            // 2. Photon (OpenStreetMap POI & building autocomplete with GPS bias)
             onlineResults += photonSearch(trimmed, biasLocation)
 
-            // Also query Nominatim to enrich exact street/building results
-            val nomResults = nominatimSearch(trimmed, biasLocation)
-            onlineResults += nomResults
-
-            // Smart typo recovery: if query has >=3 words (e.g. "sti college lalibo") and few POI hits,
-            // retry Photon with the first two words biased to the user's GPS area!
-            val words = trimmed.split(Regex("""\s+""")).filter { it.isNotBlank() }
-            if (onlineResults.size < 2 && words.size >= 3) {
-                val shortened = words.take(words.size - 1).joinToString(" ")
-                onlineResults += photonSearch(shortened, biasLocation)
-                onlineResults += nominatimSearch(shortened, biasLocation)
+            // 3. Nominatim (exact street/building fallback)
+            if (onlineResults.size < 5) {
+                onlineResults += nominatimSearch(trimmed, biasLocation)
             }
         }
 
@@ -323,9 +362,8 @@ class PlacesAndGeocodingRepository(
         Result.success(combined.take(12))
     }
 
-    private suspend fun searchLocalOfflineFuzzy(query: String): List<PlacePredictionItem> {
+    private suspend fun searchSavedStopsFuzzy(query: String): List<PlacePredictionItem> {
         val scored = mutableListOf<Pair<Int, PlacePredictionItem>>()
-
         savedDestinationDao?.getAll()?.forEach { stop ->
             val s = FuzzyPlaceMatcher.score(query, stop.name, stop.address)
             if (s > 0) {
@@ -338,7 +376,7 @@ class PlacesAndGeocodingRepository(
                     radiusMeters = stop.defaultRadiusMeters,
                     savedDestinationId = stop.id
                 )
-                scored += (s + 100) to PlacePredictionItem(
+                scored += s to PlacePredictionItem(
                     placeId = key,
                     primaryText = stop.name,
                     secondaryText = "Saved Stop • ${stop.address.ifBlank { formatCoords(stop.latitude, stop.longitude) }}",
@@ -346,7 +384,11 @@ class PlacesAndGeocodingRepository(
                 )
             }
         }
+        return scored.sortedByDescending { it.first }.map { it.second }.take(4)
+    }
 
+    private suspend fun searchOfflineCacheAndLogsFuzzy(query: String): List<PlacePredictionItem> {
+        val scored = mutableListOf<Pair<Int, PlacePredictionItem>>()
         cachedPlaceDao?.getAllCached()?.forEach { cached ->
             val s = FuzzyPlaceMatcher.score(query, cached.name, cached.address)
             if (s > 0) {
@@ -366,7 +408,6 @@ class PlacesAndGeocodingRepository(
                 )
             }
         }
-
         tripAlarmLogDao?.getRecentLogs()?.forEach { log ->
             val s = FuzzyPlaceMatcher.score(query, log.destinationName, log.address)
             if (s > 0) {
@@ -386,11 +427,52 @@ class PlacesAndGeocodingRepository(
                 )
             }
         }
+        return scored.sortedByDescending { it.first }.map { it.second }.take(8)
+    }
 
-        return scored
-            .sortedByDescending { it.first }
-            .map { it.second }
-            .take(8)
+    private suspend fun arcGisSearch(
+        query: String,
+        biasLocation: LatLng?
+    ): List<PlacePredictionItem> {
+        return runCatching {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val locParam = if (biasLocation != null) {
+                String.format(Locale.US, "&location=%.5f,%.5f", biasLocation.longitude, biasLocation.latitude)
+            } else {
+                ""
+            }
+            val urlStr = "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates" +
+                "?SingleLine=$encoded$locParam&outFields=PlaceName,Place_addr,Type,City&maxLocations=10&f=json"
+            val body = httpGet(urlStr) ?: return@runCatching emptyList()
+            val parsed = FuzzyPlaceMatcher.parseArcGisResponse(body)
+            val results = mutableListOf<PlacePredictionItem>()
+            val toCache = mutableListOf<CachedPlaceEntity>()
+
+            for ((target, rawKey) in parsed) {
+                val key = "${ARCGIS_PREFIX}$rawKey"
+                cachedTargets[key] = target
+                toCache += CachedPlaceEntity(
+                    placeKey = rawKey,
+                    name = target.name,
+                    address = target.address,
+                    latitude = target.latitude,
+                    longitude = target.longitude
+                )
+                results += PlacePredictionItem(
+                    placeId = key,
+                    primaryText = target.name,
+                    secondaryText = target.address,
+                    isOfflineResult = false
+                )
+            }
+            if (toCache.isNotEmpty()) {
+                runCatching {
+                    cachedPlaceDao?.upsertAll(toCache)
+                    cachedPlaceDao?.trimOldEntries()
+                }
+            }
+            results
+        }.getOrDefault(emptyList())
     }
 
     suspend fun fetchPlaceTarget(
@@ -400,6 +482,7 @@ class PlacesAndGeocodingRepository(
         if (placeId.startsWith(GEOCODER_PREFIX) ||
             placeId.startsWith(NOMINATIM_PREFIX) ||
             placeId.startsWith(PHOTON_PREFIX) ||
+            placeId.startsWith(ARCGIS_PREFIX) ||
             placeId.startsWith(OFFLINE_SAVED_PREFIX) ||
             placeId.startsWith(OFFLINE_CACHE_PREFIX) ||
             placeId.startsWith(OFFLINE_LOG_PREFIX) ||
@@ -754,6 +837,7 @@ class PlacesAndGeocodingRepository(
         private const val GEOCODER_PREFIX = "geocoder_"
         private const val NOMINATIM_PREFIX = "nominatim_"
         private const val PHOTON_PREFIX = "photon_"
+        private const val ARCGIS_PREFIX = "arcgis_"
         private const val OFFLINE_SAVED_PREFIX = "offline_saved_"
         private const val OFFLINE_CACHE_PREFIX = "offline_cache_"
         private const val OFFLINE_LOG_PREFIX = "offline_log_"

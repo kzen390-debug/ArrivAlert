@@ -46,28 +46,28 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 --decode > "${{ github.workspace }}/release-upload.jks"
             export KEYSTORE_PATH="${{ github.workspace }}/release-upload.jks"
             ./gradlew assembleRelease --stacktrace
-            cp app/build/outputs/apk/release/app-release.apk dist/ArrivAlarm-v1.3.1.apk
+            cp app/build/outputs/apk/release/app-release.apk dist/ArrivAlarm-v1.3.2.apk
           else
             ./gradlew assembleDebug --stacktrace
-            cp app/build/outputs/apk/debug/app-debug.apk dist/ArrivAlarm-v1.3.1.apk
+            cp app/build/outputs/apk/debug/app-debug.apk dist/ArrivAlarm-v1.3.2.apk
           fi
 
       - name: Upload ArrivAlarm APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ArrivAlarm-v1.3.1-APK
-          path: dist/ArrivAlarm-v1.3.1.apk
+          name: ArrivAlarm-v1.3.2-APK
+          path: dist/ArrivAlarm-v1.3.2.apk
           retention-days: 30
 
-      - name: Publish GitHub Release v1.3.1
+      - name: Publish GitHub Release v1.3.2
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.1
-          name: ArrivAlarm v1.3.1 - Fix Startup Crash + Safe Offline Map Downloader
+          tag_name: v1.3.2
+          name: ArrivAlarm v1.3.2 - Building/POI Search (ArcGIS + Photon) & Unobstructed Locator Button
           prerelease: false
           body: |
-            ## ArrivAlarm v1.3.1
+            ## ArrivAlarm v1.3.2
 
             ### What's New
             - **Smart POI & Typo-Tolerant Search:** Added **Photon (OpenStreetMap POI engine)** with GPS location bias + Nominatim fallback + smart shortened-query retry + offline Levenshtein fuzzy matcher, so searches like `"sti college lalibo"` accurately find **STI College Kalibo** both online and offline.
@@ -77,4 +77,4 @@ jobs:
               - Automatically caches up to 2,000 discovered places (`cached_places`) and full OSRM road-following routes (`cached_routes`, Room DB v4) so routes and searches work offline.
             - **Consistent Signing Key:** Signed with the exact same `app/ci-preview.keystore` as `v1.2.1` so it updates directly over `v1.2.1` without package conflicts.
           files: |
-            dist/ArrivAlarm-v1.3.1.apk
+            dist/ArrivAlarm-v1.3.2.apk
