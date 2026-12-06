@@ -103,6 +103,7 @@ abstract class ArrivAlarmDatabase : RoomDatabase() {
                     "arrivalarm.db"
                 )
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .fallbackToDestructiveMigrationOnDowngrade()
                     .build()
                     .also { INSTANCE = it }
             }
